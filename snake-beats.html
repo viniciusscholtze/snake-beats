@@ -1,0 +1,1419 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snake Beats</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap">
+<style>
+/* Layout: uma tela só — tabuleiro quadrado à esquerda como "pista", rack de som à direita (placar, camadas, sequenciador, visualizador); empilha no celular */
+:root{
+  --bg:#07061a;
+  --panel:#0f0d27;
+  --panel-2:#17143b;
+  --line:#2b2663;
+  --text:#ece9ff;
+  --dim:#9590c9;
+  --cyan:#3ff0ff;
+  --magenta:#ff3fb4;
+  --violet:#9d6bff;
+  --amber:#ffc65c;
+  --danger:#ff4d6d;
+  --scrim:rgba(7,6,26,.86);
+  --f-display:"Tilt Neon","Trebuchet MS",sans-serif;
+  --f-ui:"Chakra Petch","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --pulse:0;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);font-family:var(--f-ui);font-size:15px;
+  background-image:radial-gradient(120% 70% at 50% 110%, rgba(157,107,255,.18), transparent 60%),
+                   radial-gradient(60% 40% at 10% -10%, rgba(63,240,255,.10), transparent 70%);
+  background-attachment:fixed;
+}
+.app{
+  min-height:100%;display:flex;flex-direction:column;gap:12px;
+  padding-block:12px;
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+}
+header.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1120px;width:100%;margin:0 auto}
+.brand{font-family:var(--f-display);font-size:22px;letter-spacing:.06em;color:var(--cyan);text-shadow:0 0 8px rgba(63,240,255,.6)}
+.brand b{font-weight:400;color:var(--magenta);text-shadow:0 0 8px rgba(255,63,180,.6)}
+.keys{color:var(--dim);font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}
+kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--text);background:var(--panel)}
+
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:18px;max-width:1120px;width:100%;margin:0 auto;align-items:start}
+.board-col{display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0}
+.board-wrap{
+  position:relative;aspect-ratio:1/1;width:min(100%, calc(100dvh - 96px));max-width:100%;min-width:0;
+  border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden;
+  box-shadow:0 0 calc(18px + 30px*var(--pulse)) rgba(63,240,255,calc(.10 + .25*var(--pulse))), inset 0 0 40px rgba(157,107,255,.10);
+  touch-action:none;
+}
+.board-wrap.shake{animation:shake .45s}
+@keyframes shake{20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(2px,-1px)}}
+#board{display:block;position:absolute;inset:0;width:100%;height:100%}
+
+.toast{
+  position:absolute;left:50%;top:14px;transform:translateX(-50%);pointer-events:none;
+  font-family:var(--f-mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;
+  padding:6px 12px;border-radius:999px;color:var(--bg);background:var(--cyan);box-shadow:0 0 18px rgba(63,240,255,.7);
+  opacity:0;transition:opacity .25s, transform .25s;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(2px)}
+
+/* Overlays */
+.overlay{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(3px);display:flex;overflow:auto;padding:18px}
+.overlay .inner{margin:auto;width:100%;max-width:440px;display:flex;flex-direction:column;gap:14px;align-items:stretch}
+.logo{font-family:var(--f-display);text-align:center;line-height:.95;font-size:clamp(40px, 9vw, 68px);margin:0;letter-spacing:.04em;text-wrap:balance}
+.logo .s{color:var(--cyan);text-shadow:0 0 6px var(--cyan),0 0 22px rgba(63,240,255,.7),0 0 44px rgba(63,240,255,.4)}
+.logo .b{color:var(--magenta);text-shadow:0 0 6px var(--magenta),0 0 22px rgba(255,63,180,.7),0 0 44px rgba(255,63,180,.4);display:block}
+.tag{text-align:center;color:var(--dim);margin:0;font-size:14px}
+.ov-title{font-family:var(--f-display);font-size:42px;text-align:center;margin:0;color:var(--cyan);text-shadow:0 0 18px rgba(63,240,255,.7)}
+.ov-title.red{color:var(--danger);text-shadow:0 0 18px rgba(255,77,109,.7)}
+
+.btn{
+  font:600 15px/1 var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text);cursor:pointer;
+  background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:12px 16px;
+  transition:border-color .15s, box-shadow .15s, background .15s;
+}
+.btn:hover{border-color:var(--violet)}
+.btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.btn.primary{background:var(--cyan);color:#06121a;border-color:var(--cyan);font-size:18px;padding:15px 18px;box-shadow:0 0 22px rgba(63,240,255,.45)}
+.btn.primary:hover{box-shadow:0 0 32px rgba(63,240,255,.75)}
+.btn.small{font-size:12px;padding:8px 10px}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.settings{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.settings label,.lbl{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.settings .full{grid-column:1/-1}
+.ctl{display:flex;align-items:center;gap:10px;min-width:0}
+.ctl output{font-family:var(--f-mono);font-size:12px;color:var(--text);min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;min-width:0;accent-color:var(--cyan)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{text-align:center;padding:8px 4px;cursor:pointer;color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.seg input:checked + label{background:var(--violet);color:#fff}
+.seg input:focus-visible + label{outline:2px solid var(--cyan);outline-offset:-2px}
+.toggle{font:600 12px/1 var(--f-mono);letter-spacing:.08em;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel-2);color:var(--dim);cursor:pointer;justify-self:start}
+.toggle[aria-pressed=true]{color:#06121a;background:var(--cyan);border-color:var(--cyan)}
+.toggle:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.settings .check,.check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0}
+.check input{accent-color:var(--cyan);width:16px;height:16px}
+details.prog{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}
+details.prog summary{cursor:pointer;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+details.prog summary:focus-visible{outline:2px solid var(--cyan)}
+.tiers{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin-top:10px;align-items:center;font-size:13px}
+.tiers input{width:70px;font-family:var(--f-mono);background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.hint{font-size:12px;color:var(--dim);text-align:center;margin:0}
+.final{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.final div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}
+.final b{display:block;font-family:var(--f-mono);font-size:24px;font-variant-numeric:tabular-nums}
+.final span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.badge{align-self:center;font-family:var(--f-mono);font-size:12px;letter-spacing:.14em;color:#1a1200;background:var(--amber);padding:4px 10px;border-radius:999px;box-shadow:0 0 16px rgba(255,198,92,.6)}
+
+/* Rack */
+.rack{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mod{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mod h2{margin:0;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-family:var(--f-mono);font-size:26px;line-height:1;font-variant-numeric:tabular-nums}
+.stat span{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#sScore{color:var(--cyan)} #sFoods{color:var(--magenta)}
+.tempo{display:flex;align-items:center;gap:12px}
+.tempo .bpm{font-family:var(--f-mono);font-size:30px;font-variant-numeric:tabular-nums;line-height:1}
+.tempo .bpm small{font-size:11px;color:var(--dim);letter-spacing:.12em;margin-left:4px}
+.beats{display:flex;gap:6px;margin-left:auto}
+.beats i{width:12px;height:12px;border-radius:50%;background:var(--panel-2);border:1px solid var(--line)}
+.beats i.on{background:var(--magenta);border-color:var(--magenta);box-shadow:0 0 10px var(--magenta)}
+.beats i.on.down{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.snake-speed span{color:var(--cyan)}
+.lvl{margin-left:auto;display:flex;flex-direction:column;gap:6px;min-width:96px;font-size:12px;color:var(--dim);text-align:right;font-family:var(--f-mono)}
+.lvl .bar i{background:linear-gradient(90deg,var(--cyan),var(--violet))}
+.speed-preview{margin:0;font-size:12.5px;color:var(--dim);font-family:var(--f-mono);line-height:1.45}
+.speed-preview b{color:var(--cyan);font-weight:600}
+.meta{flex-wrap:wrap;gap:4px 12px;display:flex;justify-content:space-between;font-size:12px;color:var(--dim);font-family:var(--f-mono)}
+.next{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.bar{height:6px;background:var(--panel-2);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--violet),var(--magenta));transition:width .3s}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  font:500 12px/1 var(--f-ui);padding:6px 9px;border-radius:999px;border:1px solid var(--line);
+  background:transparent;color:var(--dim);cursor:pointer;display:inline-flex;gap:6px;align-items:center
+}
+.chip:disabled{cursor:default}
+.chip em{font-style:normal;font-family:var(--f-mono);font-size:10px;opacity:.8}
+.chip.active{color:#06121a;background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px rgba(63,240,255,.45)}
+.chip.pending{color:var(--amber);border-color:var(--amber)}
+.chip.muted{color:var(--dim);text-decoration:line-through;border-style:dashed}
+.chip:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.seq{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+.seq i{aspect-ratio:1/1.6;border-radius:3px;background:var(--panel-2);border:1px solid var(--line)}
+.seq i:nth-child(4n+1){border-color:#3f3890}
+.seq i.on{background:var(--magenta);border-color:var(--magenta);box-shadow:0 0 8px rgba(255,63,180,.6)}
+.seq i.now{outline:2px solid var(--cyan);outline-offset:0}
+.seq-note{font-size:12px;color:var(--dim);margin:0}
+#viz{width:100%;height:96px;display:block;border-radius:6px;background:linear-gradient(var(--panel-2),var(--panel))}
+.mixer{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}
+.rack-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+.dpad{display:none;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:8px;justify-content:center}
+.dpad button{font:700 22px/1 var(--f-mono);color:var(--cyan);background:var(--panel);border:1px solid var(--line);border-radius:10px;touch-action:manipulation}
+.dpad button:active{background:var(--panel-2);border-color:var(--cyan)}
+.dpad .u{grid-column:2;grid-row:1}.dpad .l{grid-column:1;grid-row:2}.dpad .d{grid-column:2;grid-row:2}.dpad .r{grid-column:3;grid-row:2}
+@media (pointer:coarse){ .dpad{display:grid} }
+
+@media (max-width:860px){
+  .stage{grid-template-columns:1fr}
+  .board-wrap{width:100%}
+  .rack{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .rack .wide{grid-column:1/-1}
+}
+@media (max-width:560px){
+  .rack{display:flex}
+  .keys{display:none}
+  .settings{padding:12px;gap:8px 10px}
+  .logo{font-size:44px}
+  /* no celular o menu inicial ocupa a altura que precisar, sem rolagem dentro do quadrado */
+  .board-wrap.menu-open{aspect-ratio:auto;min-height:100vw}
+  .board-wrap.menu-open .overlay{position:relative;inset:auto;overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){
+  .board-wrap.shake{animation:none}
+  .toast{transition:none}
+}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">SNAKE <b>BEATS</b></div>
+    <div class="keys">
+      <span><kbd>↑↓←→</kbd> / <kbd>WASD</kbd> mover</span>
+      <span><kbd>P</kbd> / <kbd>Esc</kbd> pausar</span>
+      <span><kbd>M</kbd> música</span>
+      <span><kbd>Enter</kbd> jogar</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="board-col">
+      <div class="board-wrap" id="boardWrap">
+        <canvas id="board" aria-label="Tabuleiro do jogo"></canvas>
+        <div class="toast" id="toast"></div>
+
+        <!-- MENU -->
+        <section class="overlay" id="menu">
+          <div class="inner">
+            <h1 class="logo"><span class="s">SNAKE</span><span class="b">BEATS</span></h1>
+            <p class="tag">Cada comida vira uma batida. Sobreviva e monte a faixa.</p>
+            <button class="btn primary" id="btnStart">Jogar</button>
+            <div class="settings">
+              <label for="musicToggleMenu">Música</label>
+              <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
+
+              <label for="musicVolMenu">Vol. música</label>
+              <div class="ctl"><input type="range" id="musicVolMenu" data-k="musicVol" min="0" max="1" step="0.01"><output data-out="musicVol"></output></div>
+
+              <label for="sfxVolMenu">Vol. efeitos</label>
+              <div class="ctl"><input type="range" id="sfxVolMenu" data-k="sfxVol" min="0" max="1" step="0.01"><output data-out="sfxVol"></output></div>
+
+              <span class="lbl">Dificuldade</span>
+              <div class="seg" role="radiogroup" aria-label="Dificuldade">
+                <input type="radio" name="diff" id="dEasy" value="easy"><label for="dEasy">Fácil</label>
+                <input type="radio" name="diff" id="dNormal" value="normal"><label for="dNormal">Normal</label>
+                <input type="radio" name="diff" id="dHard" value="hard"><label for="dHard">Difícil</label>
+              </div>
+
+              <span class="lbl">Velocidade</span>
+              <div class="seg" role="radiogroup" aria-label="Velocidade inicial da cobrinha">
+                <input type="radio" name="speed" id="spSlow" value="slow"><label for="spSlow">Lenta</label>
+                <input type="radio" name="speed" id="spNormal" value="normal"><label for="spNormal">Normal</label>
+                <input type="radio" name="speed" id="spFast" value="fast"><label for="spFast">Rápida</label>
+              </div>
+              <p class="speed-preview full" id="speedPreview" aria-live="polite"></p>
+
+              <label for="bpmMenu">BPM da música</label>
+              <div class="ctl"><input type="range" id="bpmMenu" data-k="bpm" min="96" max="140" step="1"><output data-out="bpm"></output></div>
+
+              <span></span>
+              <label class="check" for="tempoRamp"><input type="checkbox" id="tempoRamp"> Música acelera +2 BPM a cada 10 comidas (não muda a cobrinha)</label>
+
+              <details class="prog">
+                <summary>Progressão musical (comidas para cada camada)</summary>
+                <div class="tiers" id="tiers"></div>
+                <p class="hint" style="text-align:left;margin-top:8px">Kick, baixo e suas notas tocam desde o início. As camadas entram sempre no começo do próximo compasso.</p>
+              </details>
+            </div>
+            <p class="hint">Recorde: <b id="menuBest">0</b> · Setas ou WASD para mover · P para pausar</p>
+          </div>
+        </section>
+
+        <!-- PAUSE -->
+        <section class="overlay" id="pause" hidden>
+          <div class="inner">
+            <h2 class="ov-title">PAUSADO</h2>
+            <p class="tag">A faixa espera por você no mesmo compasso.</p>
+            <button class="btn primary" id="btnResume">Continuar</button>
+            <div class="btn-row">
+              <button class="btn" id="btnRestartP">Reiniciar</button>
+              <button class="btn" id="btnMenuP">Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- GAME OVER -->
+        <section class="overlay" id="over" hidden>
+          <div class="inner">
+            <h2 class="ov-title red" id="overTitle">FIM DA FAIXA</h2>
+            <span class="badge" id="newBest" hidden>NOVO RECORDE</span>
+            <div class="final">
+              <div><b id="fScore">0</b><span>Pontos</span></div>
+              <div><b id="fFoods">0</b><span>Comidas</span></div>
+              <div><b id="fLayers">0</b><span>Camadas</span></div>
+            </div>
+            <p class="tag" id="overMsg"></p>
+            <button class="btn primary" id="btnRestartO">Jogar de novo</button>
+            <button class="btn" id="btnMenuO">Menu</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="dpad" aria-label="Controles de toque">
+        <button class="u" data-dir="up" aria-label="Cima">▲</button>
+        <button class="l" data-dir="left" aria-label="Esquerda">◀</button>
+        <button class="d" data-dir="down" aria-label="Baixo">▼</button>
+        <button class="r" data-dir="right" aria-label="Direita">▶</button>
+      </div>
+    </div>
+
+    <aside class="rack">
+      <div class="mod">
+        <div class="stats">
+          <div class="stat"><b id="sScore">0</b><span>Pontos</span></div>
+          <div class="stat"><b id="sFoods">0</b><span>Comidas</span></div>
+          <div class="stat"><b id="sBest">0</b><span>Recorde</span></div>
+        </div>
+      </div>
+
+      <div class="mod">
+        <h2>Cobrinha <span id="sDiff">Normal · Normal</span></h2>
+        <div class="tempo">
+          <div class="bpm snake-speed"><span id="sSpeed">5.9</span><small>MOV/S</small></div>
+          <div class="lvl" aria-label="Nível de velocidade"><span id="sLevel">Nível 1</span><div class="bar"><i id="sSpeedBar"></i></div></div>
+        </div>
+        <div class="meta"><span>Passo <b id="sMoveMs">170</b> ms</span><span>Máx. <b id="sMaxSpeed">9.1</b> mov/s</span></div>
+      </div>
+
+      <div class="mod">
+        <h2>Música <span>independente da cobrinha</span></h2>
+        <div class="tempo">
+          <div class="bpm"><span id="sBpm">122</span><small>BPM</small></div>
+          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="meta"><span>Compasso <b id="sBar">0</b></span><span id="sRamp">Aceleração musical ligada</span></div>
+      </div>
+
+      <div class="mod wide">
+        <h2>Camadas <span id="sLayerCount">0/11</span></h2>
+        <div class="next">
+          <span id="sNext">Próxima: Hi-hats + percussão em 3</span>
+          <div class="bar"><i id="sNextBar"></i></div>
+        </div>
+        <div class="chips" id="chips"></div>
+        <p class="seq-note">Toque numa camada ativa para silenciá-la ou trazê-la de volta.</p>
+      </div>
+
+      <div class="mod">
+        <h2>Suas notas <span>1 compasso · 16 passos</span></h2>
+        <div class="seq" id="seq"></div>
+        <p class="seq-note">Cada comida grava uma nota no passo em que foi pega. Elas repetem a cada compasso.</p>
+      </div>
+
+      <div class="mod">
+        <h2>Visualizador <span>saída real</span></h2>
+        <canvas id="viz" aria-label="Visualizador de áudio"></canvas>
+      </div>
+
+      <div class="mod">
+        <h2>Mixer</h2>
+        <div class="mixer">
+          <label class="lbl" for="musicToggleRack">Música</label>
+          <button class="toggle" id="musicToggleRack" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
+          <label class="lbl" for="musicVolRack">Música</label>
+          <div class="ctl"><input type="range" id="musicVolRack" data-k="musicVol" min="0" max="1" step="0.01"><output data-out="musicVol"></output></div>
+          <label class="lbl" for="sfxVolRack">Efeitos</label>
+          <div class="ctl"><input type="range" id="sfxVolRack" data-k="sfxVol" min="0" max="1" step="0.01"><output data-out="sfxVol"></output></div>
+        </div>
+        <div class="rack-btns">
+          <button class="btn small" id="btnPause">Pausar</button>
+          <button class="btn small" id="btnRestart">Reiniciar</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= CONFIG ================= */
+// tamanho do tabuleiro em células; definido por applyBoard() a partir da dificuldade
+let COLS = 22, ROWS = 22;
+// Velocidade da cobrinha: milissegundos entre movimentos. Só a dificuldade e o seletor de velocidade
+// mexem nisso; o BPM da música nunca altera o passo da cobrinha.
+//   startMs   = intervalo no início da partida
+//   minMs     = intervalo mais curto permitido (velocidade máxima)
+//   msPerFood = quanto o intervalo encurta a cada comida
+const DIFFS = {
+  easy:   { name:'Fácil',   startMs:200, minMs:130, msPerFood:1, scoreMult:1 },
+  normal: { name:'Normal',  startMs:170, minMs:110, msPerFood:1, scoreMult:1.5 },
+  hard:   { name:'Difícil', startMs:145, minMs:95,  msPerFood:1, scoreMult:2 },
+};
+// Tamanho do mapa por dificuldade, configurado à parte da velocidade
+const BOARDS = {
+  easy:   { cols:16, rows:16 },
+  normal: { cols:22, rows:22 },
+  hard:   { cols:28, rows:28 },
+};
+// Seletor de velocidade: escala startMs e minMs da dificuldade escolhida (>1 = mais lenta)
+const SPEEDS = {
+  slow:   { name:'Lenta',  factor:1.15 },
+  normal: { name:'Normal', factor:1 },
+  fast:   { name:'Rápida', factor:0.9 },
+};
+const MAX_QUEUED_TURNS = 2; // curvas antecipadas aceitas além do movimento atual
+// Camadas musicais. tier -1 = desde o início; demais usam settings.tiers[tier] como limiar de comidas.
+const LAYERS = [
+  { id:'kick',  name:'Kick',       tier:-1, vol:0.95 },
+  { id:'bass',  name:'Baixo',      tier:-1, vol:0.55, pump:true },
+  { id:'notes', name:'Suas notas', tier:-1, vol:0.32, delay:0.35, verb:0.2 },
+  { id:'hats',  name:'Hi-hats',    tier:0,  vol:0.30 },
+  { id:'perc',  name:'Percussão',  tier:0,  vol:0.34, verb:0.15 },
+  { id:'pad',   name:'Synth pad',  tier:1,  vol:0.24, pump:true, verb:0.5 },
+  { id:'clap',  name:'Clap',       tier:2,  vol:0.42, verb:0.3 },
+  { id:'arp',   name:'Arpejo',     tier:2,  vol:0.15, pump:true, delay:0.4 },
+  { id:'lead',  name:'Melodia',    tier:3,  vol:0.20, delay:0.45, verb:0.3 },
+  { id:'fx',    name:'FX',         tier:3,  vol:0.30, verb:0.45 },
+  { id:'drive', name:'Drive',      tier:4,  vol:0.30, verb:0.2 },
+];
+const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
+const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35] };
+
+// Lá menor: Am – F – C – G, um acorde por compasso
+const PROG = [
+  { root:33, tones:[57,60,64] },
+  { root:29, tones:[53,57,60] },
+  { root:36, tones:[55,60,64] },
+  { root:31, tones:[55,59,62] },
+];
+// Melodia de 4 compassos (64 semicolcheias): [passo, nota MIDI, duração em passos]
+const MELODY = [
+  [0,76,3],[3,74,1],[4,72,2],[6,69,2],[8,76,4],[12,79,2],[14,76,2],
+  [16,77,4],[20,76,2],[22,72,2],[24,69,6],[30,72,2],
+  [32,79,3],[35,76,3],[38,72,2],[40,76,2],[42,79,2],[44,84,4],
+  [48,83,4],[52,81,2],[54,79,2],[56,74,4],[60,71,2],[62,74,2],
+];
+const MELODY_AT = new Map(MELODY.map(n => [n[0], n]));
+const ARP_PATTERNS = [[0,1,2,3],[0,1,2,3,4,3,2,1],[0,2,1,3,2,4,3,1],[4,3,2,1,2,3]];
+
+/* ================= SETTINGS ================= */
+function loadSettings(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('snakebeats.settings') || '{}') || {}; } catch(e) {}
+  const out = Object.assign({}, DEFAULTS, s);
+  if (!Array.isArray(out.tiers) || out.tiers.length !== 5) out.tiers = DEFAULTS.tiers.slice();
+  if (!DIFFS[out.difficulty]) out.difficulty = 'normal';
+  if (!SPEEDS[out.speed]) out.speed = 'normal';
+  return out;
+}
+function saveSettings(){ try { localStorage.setItem('snakebeats.settings', JSON.stringify(settings)); } catch(e) {} }
+function loadBest(){ try { return +localStorage.getItem('snakebeats.best') || 0; } catch(e) { return 0; } }
+function saveBest(v){ try { localStorage.setItem('snakebeats.best', String(v)); } catch(e) {} }
+const settings = loadSettings();
+const threshold = L => L.tier < 0 ? 0 : settings.tiers[L.tier];
+
+/* ================= AUDIO CORE ================= */
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const A = {
+  ctx:null,
+  init(){
+    if (this.ctx) return true;
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return false;
+    const c = this.ctx = new C({ latencyHint:'interactive' });
+    this.comp = c.createDynamicsCompressor();
+    this.comp.threshold.value = -14; this.comp.knee.value = 8; this.comp.ratio.value = 4;
+    this.comp.attack.value = 0.004; this.comp.release.value = 0.2;
+    this.master = c.createGain(); this.master.gain.value = 0.9;
+    this.analyser = c.createAnalyser(); this.analyser.fftSize = 1024; this.analyser.smoothingTimeConstant = 0.78;
+    this.comp.connect(this.master); this.master.connect(this.analyser); this.analyser.connect(c.destination);
+    this.musicFilter = c.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 18000; this.musicFilter.Q.value = 0.7;
+    this.musicVol = c.createGain(); this.sfxVol = c.createGain();
+    this.musicFilter.connect(this.musicVol); this.musicVol.connect(this.comp); this.sfxVol.connect(this.comp);
+    // ruído branco compartilhado
+    const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = nb;
+    // resposta de impulso sintética para reverb
+    const len = Math.floor(c.sampleRate * 2.2), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const x = ir.getChannelData(ch); for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    this.impulse = ir;
+    this.freq = new Uint8Array(this.analyser.frequencyBinCount);
+    this.applyVolumes(true);
+    return true;
+  },
+  unlock(){
+    if (!this.init()) return Promise.resolve();
+    return this.ctx.state === 'suspended' ? this.ctx.resume() : Promise.resolve();
+  },
+  applyVolumes(instant){
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, mv = settings.musicOn ? settings.musicVol : 0;
+    const k = instant ? 0.001 : 0.04;
+    this.musicVol.gain.setTargetAtTime(mv * mv, t, k);
+    this.sfxVol.gain.setTargetAtTime(settings.sfxVol * settings.sfxVol, t, k);
+  },
+  noiseSrc(t, dur){
+    const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); return s;
+  },
+};
+
+/* ================= INSTRUMENTS ================= */
+const I = {
+  kick(t, out, vel = 1){
+    const c = A.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.45);
+    const k = c.createOscillator(), kg = c.createGain();
+    k.type = 'triangle'; k.frequency.setValueAtTime(1800, t); k.frequency.exponentialRampToValueAtTime(200, t + 0.02);
+    kg.gain.setValueAtTime(0.35 * vel, t); kg.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+    k.connect(kg); kg.connect(out); k.start(t); k.stop(t + 0.03);
+  },
+  bass(t, m, len, vel, out){
+    const c = A.ctx, o = c.createOscillator(), sub = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = mtof(m);
+    sub.type = 'sine'; sub.frequency.value = mtof(m - 12);
+    f.type = 'lowpass'; f.Q.value = 7;
+    f.frequency.setValueAtTime(220 + 1300 * vel, t); f.frequency.exponentialRampToValueAtTime(150, t + len * 0.9);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7 * vel, t + 0.006);
+    g.gain.setValueAtTime(0.7 * vel, t + len * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    const sg = c.createGain(); sg.gain.value = 0.8;
+    o.connect(f); f.connect(g); sub.connect(sg); sg.connect(g); g.connect(out);
+    o.start(t); sub.start(t); o.stop(t + len + 0.02); sub.stop(t + len + 0.02);
+  },
+  hat(t, out, vel, open){
+    const c = A.ctx, s = A.noiseSrc(t, open ? 0.3 : 0.06), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'highpass'; f.frequency.value = open ? 6500 : 8000;
+    const d = open ? 0.26 : 0.045;
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    s.connect(f); f.connect(g); g.connect(out);
+  },
+  shaker(t, out, vel){
+    const c = A.ctx, s = A.noiseSrc(t, 0.08), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.frequency.value = 5200; f.Q.value = 1.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    s.connect(f); f.connect(g); g.connect(out);
+  },
+  rim(t, out, vel){
+    const c = A.ctx, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+    o.type = 'square'; o.frequency.value = 820; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = 3;
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + 0.05);
+  },
+  conga(t, out, vel, hi){
+    const c = A.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; const f0 = hi ? 330 : 240;
+    o.frequency.setValueAtTime(f0 * 1.25, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.04);
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.2);
+  },
+  clap(t, out, vel = 1){
+    const c = A.ctx, s = A.noiseSrc(t, 0.3), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t);
+    [0, 0.011, 0.022].forEach(o => { g.gain.setValueAtTime(vel, t + o); g.gain.exponentialRampToValueAtTime(0.2 * vel, t + o + 0.009); });
+    g.gain.setValueAtTime(vel * 0.9, t + 0.033); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    s.connect(f); f.connect(g); g.connect(out);
+  },
+  snare(t, out, vel){
+    const c = A.ctx, s = A.noiseSrc(t, 0.16), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.frequency.value = 2100; f.Q.value = 0.7;
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    s.connect(f); f.connect(g); g.connect(out);
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(165, t + 0.06);
+    og.gain.setValueAtTime(vel * 0.6, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.1);
+  },
+  pad(t, notes, len, out){
+    const c = A.ctx, f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.Q.value = 1.5;
+    f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(2000, t + len * 0.5); f.frequency.linearRampToValueAtTime(900, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.12);
+    g.gain.setValueAtTime(0.16, t + len - 0.2); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.05);
+    f.connect(g); g.connect(out);
+    notes.forEach(m => [-9, 9].forEach(det => {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + len + 0.1);
+    }));
+  },
+  pluck(t, m, vel, out, type = 'square', decay = 0.18){
+    const c = A.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = type; o.frequency.value = mtof(m);
+    f.type = 'lowpass'; f.Q.value = 4;
+    f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(380, t + decay * 0.8);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + decay + 0.02);
+  },
+  bell(t, m, vel, out){
+    const c = A.ctx, g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    g.connect(out);
+    [[0, 'triangle', 1], [12, 'sine', 0.5], [19, 'sine', 0.18]].forEach(([iv, ty, a]) => {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = mtof(m + iv); og.gain.value = a;
+      o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.45);
+    });
+  },
+  lead(t, m, len, out, vel = 1){
+    const c = A.ctx, f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(1600, t + Math.max(0.05, len));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * vel, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.2 * vel, t + 0.12); g.gain.setValueAtTime(0.2 * vel, t + Math.max(0.13, len - 0.04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
+    lfo.frequency.value = 5.5; lg.gain.value = 7; lfo.connect(lg);
+    f.connect(g); g.connect(out);
+    [['sawtooth', 0], ['square', 7]].forEach(([ty, det]) => {
+      const o = c.createOscillator(); o.type = ty; o.frequency.value = mtof(m); o.detune.value = det; lg.connect(o.detune);
+      o.connect(f); o.start(t); o.stop(t + len + 0.15);
+    });
+    lfo.start(t); lfo.stop(t + len + 0.15);
+  },
+  crash(t, out, vel = 0.5){
+    const c = A.ctx, s = A.noiseSrc(t, 1.8), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'highpass'; f.frequency.value = 4500;
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.7);
+    s.connect(f); f.connect(g); g.connect(out);
+  },
+  riser(t, dur, out){
+    const c = A.ctx, s = A.noiseSrc(t, dur), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.Q.value = 5; f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(7500, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.4, t + dur * 0.97); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out);
+  },
+  impact(t, out){
+    const c = A.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.7);
+    g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.95);
+  },
+  gameOver(t, out){
+    const c = A.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(440, t); o.frequency.exponentialRampToValueAtTime(45, t + 1.1);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(200, t + 1.1);
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + 1.25);
+    const s = A.noiseSrc(t, 0.5), nf = c.createBiquadFilter(), ng = c.createGain();
+    nf.type = 'lowpass'; nf.frequency.setValueAtTime(5000, t); nf.frequency.exponentialRampToValueAtTime(150, t + 0.45);
+    ng.gain.setValueAtTime(0.4, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    s.connect(nf); nf.connect(ng); ng.connect(out);
+  },
+};
+
+/* ================= MUSIC ENGINE (relógio por BPM) ================= */
+const LOOKAHEAD_MS = 25, SCHEDULE_AHEAD = 0.12;
+const M = {
+  running:false, timer:null, run:null, bpm:122, step:0, nextTime:0,
+  active:new Set(), pending:new Set(), muted:new Set(),
+  slots:new Array(16).fill(null), slotOrder:[], recent:[], events:[],
+  evo:0, lastEatT:-1,
+  // fila FIFO de coletas aguardando um passo livre do grid; cada item toca exatamente uma vez
+  eatQueue:[], eatSeq:0, eatsPlayed:0,
+
+  stepDur(){ return 60 / this.bpm / 4; },
+
+  buildRun(){
+    const c = A.ctx, r = { layers:{} };
+    r.bus = c.createGain(); r.bus.connect(A.musicFilter);
+    r.pump = c.createGain(); r.pump.connect(r.bus);
+    r.delay = c.createDelay(2); r.fb = c.createGain(); r.fb.gain.value = 0.32;
+    r.dlf = c.createBiquadFilter(); r.dlf.type = 'lowpass'; r.dlf.frequency.value = 2800;
+    r.delay.connect(r.dlf); r.dlf.connect(r.fb); r.fb.connect(r.delay); r.dlf.connect(r.bus);
+    r.delay.delayTime.value = this.stepDur() * 3;
+    r.verb = c.createConvolver(); r.verb.buffer = A.impulse; r.verbRet = c.createGain(); r.verbRet.gain.value = 0.32;
+    r.verb.connect(r.verbRet); r.verbRet.connect(r.bus);
+    LAYERS.forEach(L => {
+      const g = c.createGain(); g.gain.value = L.vol; g.connect(L.pump ? r.pump : r.bus);
+      if (L.delay) { const s = c.createGain(); s.gain.value = L.delay; g.connect(s); s.connect(r.delay); }
+      if (L.verb) { const s = c.createGain(); s.gain.value = L.verb; g.connect(s); s.connect(r.verb); }
+      r.layers[L.id] = g;
+    });
+    return r;
+  },
+
+  start(bpm){
+    if (!A.ctx) return;
+    this.stop(0.03);
+    const c = A.ctx, now = c.currentTime;
+    A.musicFilter.frequency.cancelScheduledValues(now);
+    A.musicFilter.frequency.setValueAtTime(18000, now);
+    this.bpm = bpm; this.step = 0; this.nextTime = now + 0.12;
+    this.active = new Set(LAYERS.filter(L => threshold(L) <= 0).map(L => L.id));
+    this.pending = new Set(); this.muted = new Set();
+    this.slots = new Array(16).fill(null); this.slotOrder = [];
+    this.recent = []; this.events = []; this.evo = 0; this.lastEatT = -1;
+    this.eatQueue = []; this.eatSeq = 0; this.eatsPlayed = 0;
+    this.run = this.buildRun();
+    this.running = true;
+    this.timer = setInterval(() => this.tick(), LOOKAHEAD_MS);
+    this.tick();
+  },
+
+  // encerra a execução atual, soltando os nós de áudio após o fade
+  stop(fade = 0.05){
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this.running = false;
+    const r = this.run; this.run = null;
+    this.events = []; this.recent = []; this.eatQueue = [];
+    if (!r || !A.ctx) return;
+    const now = A.ctx.currentTime;
+    r.bus.gain.cancelScheduledValues(now); r.bus.gain.setValueAtTime(r.bus.gain.value, now);
+    r.bus.gain.linearRampToValueAtTime(0, now + fade);
+    setTimeout(() => { try { r.bus.disconnect(); r.fb.disconnect(); r.delay.disconnect(); r.verb.disconnect(); } catch(e) {} }, fade * 1000 + 250);
+  },
+
+  // transição de fim de jogo: "tape stop" com filtro fechando e fade
+  end(){
+    if (!A.ctx) return;
+    const now = A.ctx.currentTime, fq = A.musicFilter.frequency;
+    fq.cancelScheduledValues(now); fq.setValueAtTime(fq.value, now); fq.exponentialRampToValueAtTime(70, now + 1.4);
+    if (this.run) I.crash(now + 0.01, this.run.layers.fx, 0.35);
+    // coletas ainda na fila tocam nos próximos passos do grid antes do encerramento
+    let k = 0;
+    while (this.running && this.eatQueue.length) {
+      this.playEat(this.nextTime + k * this.stepDur(), this.step + k, this.eatQueue.shift()); k++;
+    }
+    I.gameOver(now + 0.01, A.sfxVol);
+    this.stop(1.7);
+  },
+
+  setBpm(b){
+    if (b === this.bpm) return;
+    this.bpm = b;
+    if (this.run && A.ctx) this.run.delay.delayTime.setTargetAtTime(this.stepDur() * 3, A.ctx.currentTime, 0.1);
+  },
+
+  setFoods(n){
+    LAYERS.forEach(L => { if (threshold(L) <= n && !this.active.has(L.id)) this.pending.add(L.id); });
+    const last = Math.max(...settings.tiers);
+    this.evo = n >= last ? 1 + Math.floor((n - last) / 10) : 0;
+  },
+
+  toggleMute(id){
+    if (!this.run || !this.active.has(id)) return;
+    const L = LAYERS.find(l => l.id === id), g = this.run.layers[id].gain, t = A.ctx.currentTime;
+    if (this.muted.has(id)) { this.muted.delete(id); g.setTargetAtTime(L.vol, t, 0.03); }
+    else { this.muted.add(id); g.setTargetAtTime(0, t, 0.03); }
+  },
+
+  on(id){ return this.active.has(id) && !this.muted.has(id); },
+
+  tick(){
+    if (!this.running || !A.ctx) return;
+    const now = A.ctx.currentTime;
+    if (this.nextTime < now - 0.05) this.nextTime = now + 0.02; // recupera de travamentos sem rajada de notas
+    while (this.nextTime < now + SCHEDULE_AHEAD) {
+      this.playStep(this.step, this.nextTime);
+      this.recent.push({ t:this.nextTime, step:this.step });
+      if (this.recent.length > 8) this.recent.shift();
+      this.nextTime += this.stepDur();
+      this.step++;
+    }
+  },
+
+  chordAt(step){ return PROG[Math.floor(step / 16) % 4]; },
+
+  playStep(step, t){
+    const r = this.run, s = step % 16, bar = Math.floor(step / 16), bar4 = bar % 4, sd = this.stepDur();
+    const ch = PROG[bar4], L = r.layers;
+
+    // novas camadas entram só no início do compasso
+    if (s === 0 && this.pending.size) {
+      const names = [];
+      this.pending.forEach(id => { this.active.add(id); names.push(LAYERS.find(l => l.id === id).name); });
+      this.pending.clear();
+      I.crash(t, L.kick, 0.3);
+      this.events.push({ t, type:'layer', names });
+    }
+    // uma coleta pendente por passo: várias coletas próximas viram semicolcheias seguidas
+    if (this.eatQueue.length && t > this.lastEatT + 1e-4) this.playEat(t, step, this.eatQueue.shift());
+
+    const variations = this.on('clap');
+    const drive = this.on('drive');
+
+    // KICK — four on the floor
+    if (this.on('kick')) {
+      if (s % 4 === 0) {
+        I.kick(t, L.kick, 1);
+        this.events.push({ t, type:'kick', beat:s / 4 });
+      } else if (variations && bar4 === 3 && s === 14) I.kick(t, L.kick, 0.55);
+    }
+    // sidechain (pump) no kick
+    if (s % 4 === 0) {
+      const p = r.pump.gain; p.cancelScheduledValues(t); p.setValueAtTime(0.3, t); p.linearRampToValueAtTime(1, t + sd * 2.6);
+    }
+    // BAIXO
+    if (this.on('bass')) {
+      const oct = (this.evo % 2 === 1 && s % 8 === 7) ? 24 : 12;
+      if (!variations) { if (s % 4 === 2) I.bass(t, ch.root + 12, sd * 1.6, 0.9, L.bass); }
+      else if (s % 4 !== 0) I.bass(t, ch.root + (s % 4 === 3 ? oct : 12), sd * 0.85, s % 4 === 2 ? 1 : 0.6, L.bass);
+    }
+    // SUAS NOTAS — sequência gravada pelas comidas
+    const slot = this.slots[s];
+    if (slot && this.on('notes')) {
+      const tones = [ch.tones[0], ch.tones[1], ch.tones[2], ch.tones[0] + 12];
+      I.pluck(t, tones[slot.deg] + 12, 0.5, L.notes, 'triangle', 0.3);
+    }
+    // HI-HATS
+    if (this.on('hats')) {
+      if (s % 4 === 2) I.hat(t, L.hats, 0.9, variations);
+      else if (drive || s % 4 === 3 || s % 4 === 1 && bar % 2 === 1) I.hat(t, L.hats, s % 2 ? 0.3 : 0.5, false);
+    }
+    // PERCUSSÃO
+    if (this.on('perc')) {
+      if (s % 2 === 1) I.shaker(t, L.perc, s % 4 === 3 ? 0.35 : 0.18);
+      if (s === 3 || s === 11) I.rim(t, L.perc, 0.5);
+      if (bar % 2 === 1 && (s === 7 || s === 10)) I.conga(t, L.perc, 0.55, s === 10);
+    }
+    // PAD
+    if (this.on('pad') && s === 0) I.pad(t, ch.tones, sd * 16, L.pad);
+    // CLAP (2 e 4)
+    if (this.on('clap') && (s === 4 || s === 12)) { I.clap(t, L.clap, 1); this.events.push({ t, type:'clap' }); }
+    // ARPEJO
+    if (this.on('arp')) {
+      const pat = ARP_PATTERNS[this.evo % ARP_PATTERNS.length];
+      const tones = [ch.tones[0], ch.tones[1], ch.tones[2], ch.tones[0] + 12, ch.tones[1] + 12];
+      I.pluck(t, tones[pat[s % pat.length]] + 12, s % 4 === 0 ? 0.55 : 0.38, L.arp, 'square', 0.14);
+    }
+    // MELODIA
+    if (this.on('lead')) {
+      const n = MELODY_AT.get(step % 64);
+      if (n) {
+        I.lead(t, n[1], n[2] * sd, L.lead, 1);
+        if (drive) I.lead(t, n[1] - 12, n[2] * sd, L.lead, 0.55);
+      }
+    }
+    // FX: riser antes de cada frase de 8 compassos, impacto na virada
+    if (this.on('fx')) {
+      if (bar % 8 === 7 && s === 0) I.riser(t, sd * 16, L.fx);
+      if (bar % 8 === 0 && bar > 0 && s === 0) { I.impact(t, L.fx); I.crash(t, L.fx, 0.5); }
+    }
+    // DRIVE: rolo de caixa no fim de cada frase de 4 compassos
+    if (drive && bar4 === 3 && s >= 8) I.snare(t, L.drive, 0.25 + (s - 8) * 0.07);
+
+    this.events.push({ t, type:'step', step });
+  },
+
+  // chamado na coleta: toca no próximo passo de semicolcheia do grid
+  // Cada coleta entra na fila e recebe o passo livre mais próximo que já foi agendado;
+  // o que não couber agora é tocado por playStep(), um por passo, sem descartar nada.
+  onEat(combo){
+    if (!this.running || !A.ctx) return;
+    this.eatQueue.push({ id:++this.eatSeq, combo });
+    this.flushEats();
+  },
+
+  flushEats(){
+    const now = A.ctx.currentTime + 0.006;
+    while (this.eatQueue.length) {
+      const slot = this.recent.find(r => r.t >= now && r.t > this.lastEatT + 1e-4);
+      if (!slot) break;
+      this.playEat(slot.t, slot.step, this.eatQueue.shift());
+    }
+  },
+
+  playEat(t, step, ev){
+    this.lastEatT = t;
+    this.eatsPlayed++;
+    const ch = this.chordAt(step);
+    const tones = [ch.tones[0], ch.tones[1], ch.tones[2], ch.tones[0] + 12, ch.tones[1] + 12];
+    I.bell(t, tones[ev.combo % tones.length] + 12, 0.5, A.sfxVol);
+    // grava na sequência do jogador (máx. 8 notas, a mais antiga sai)
+    const s = step % 16;
+    const deg = this.slotOrder.length % 4;
+    const i = this.slotOrder.indexOf(s); if (i >= 0) this.slotOrder.splice(i, 1);
+    this.slotOrder.push(s); this.slots[s] = { deg };
+    if (this.slotOrder.length > 8) this.slots[this.slotOrder.shift()] = null;
+    this.events.push({ t, type:'eat', id:ev.id });
+  },
+};
+
+/* ================= GAME ================= */
+const $ = id => document.getElementById(id);
+const canvas = $('board'), g2 = canvas.getContext('2d');
+const wrap = $('boardWrap');
+const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
+
+const G = {
+  state:'menu', snake:[], dir:DIRS.right, queue:[], food:null, foods:0, score:0, best:loadBest(),
+  // velocidade do jogo (independente do BPM): moveMs = ms entre movimentos da cobrinha
+  moveMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
+  particles:[], pulse:0, clapPulse:0, combo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
+  musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
+};
+const diff = () => DIFFS[settings.difficulty];
+
+// perfil de velocidade da partida = dificuldade × seletor de velocidade
+function speedProfile(){
+  const d = diff(), f = SPEEDS[settings.speed].factor;
+  return { startMs:Math.round(d.startMs * f), minMs:Math.round(d.minMs * f), msPerFood:d.msPerFood };
+}
+const moveMsFor = (p, foods) => Math.max(p.minMs, p.startMs - foods * p.msPerFood);
+const movesPerSec = ms => (1000 / ms).toFixed(1);
+
+function applyBoard(){
+  const b = BOARDS[settings.difficulty];
+  COLS = b.cols; ROWS = b.rows;
+}
+
+function resetGame(){
+  applyBoard();
+  // cobra de 3 segmentos no terço esquerdo, olhando para a direita
+  const y = Math.floor(ROWS / 2), x = Math.max(2, Math.floor(COLS / 3));
+  G.snake = [{x,y},{x:x - 1,y},{x:x - 2,y}];
+  G.dir = DIRS.right; G.queue = [];
+  G.foods = 0; G.score = 0; G.combo = 0; G.lastEatAt = -1e9; G.clockMs = 0;
+  G.speed = speedProfile();
+  G.moveMs = moveMsFor(G.speed, 0); G.acc = 0; G.alpha = 0;
+  G.prevHead = { ...G.snake[0] }; G.prevTail = { ...G.snake[G.snake.length - 1] }; G.grew = false;
+  G.particles = []; G.flash = 0; G.won = false; G.maxLayers = 0;
+  G.musicBaseBpm = settings.bpm;
+  G.runId++;
+  spawnFood();
+}
+
+function spawnFood(){
+  const occ = new Set(G.snake.map(p => p.x + ',' + p.y));
+  const free = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!occ.has(x + ',' + y)) free.push({x,y});
+  if (!free.length) { G.food = null; return false; }
+  G.food = free[Math.floor(Math.random() * free.length)];
+  G.foodBorn = performance.now();
+  return true;
+}
+
+// Cada curva é validada contra a direção que estará valendo quando ela for aplicada
+// (a última da fila, ou a atual). Assim uma sequência rápida nunca gera meia-volta.
+function setDir(name){
+  if (G.state !== 'playing') return;
+  const d = DIRS[name];
+  if (!d) return;
+  const last = G.queue.length ? G.queue[G.queue.length - 1] : G.dir;
+  if ((d.x === -last.x && d.y === -last.y) || (d.x === last.x && d.y === last.y)) return;
+  if (G.queue.length < MAX_QUEUED_TURNS) G.queue.push(d);
+}
+
+function step(){
+  // aplica no máximo uma curva por movimento; descarta qualquer item inválido por segurança
+  while (G.queue.length) {
+    const d = G.queue.shift();
+    if (!(d.x === -G.dir.x && d.y === -G.dir.y)) { G.dir = d; break; }
+  }
+  const head = G.snake[0];
+  const nh = { x:head.x + G.dir.x, y:head.y + G.dir.y };
+  const eating = !!G.food && nh.x === G.food.x && nh.y === G.food.y;
+  if (nh.x < 0 || nh.y < 0 || nh.x >= COLS || nh.y >= ROWS) return die();
+  // a cauda sai da casa neste passo, a menos que a cobra esteja crescendo
+  const n = eating ? G.snake.length : G.snake.length - 1;
+  for (let i = 0; i < n; i++) if (G.snake[i].x === nh.x && G.snake[i].y === nh.y) return die();
+  G.prevHead = { ...head };
+  G.prevTail = { ...G.snake[G.snake.length - 1] };
+  G.snake.unshift(nh);
+  if (eating) { G.grew = true; eat(nh); } else { G.snake.pop(); G.grew = false; }
+}
+
+function eat(p){
+  // combo medido no relógio do jogo (não conta o tempo em pausa)
+  G.combo = (G.clockMs - G.lastEatAt < 4000) ? G.combo + 1 : 0;
+  G.lastEatAt = G.clockMs;
+  G.foods++;
+  G.score += Math.round((10 + Math.min(G.combo, 10) * 2) * diff().scoreMult);
+  // velocidade do jogo: só depende das comidas e do perfil escolhido
+  G.moveMs = moveMsFor(G.speed, G.foods);
+  // progressão musical: só mexe no BPM da música
+  if (settings.tempoRamp) M.setBpm(G.musicBaseBpm + Math.min(16, Math.floor(G.foods / 10) * 2));
+  M.setFoods(G.foods);
+  M.onEat(G.combo);
+  burst(p.x, p.y, 22, [255,63,180]);
+  if (!spawnFood()) { G.won = true; die(); }
+  updateHud(true);
+}
+
+function die(){
+  G.state = 'over';
+  G.deadAt = performance.now();
+  G.alpha = 1; G.flash = 1;
+  const h = G.snake[0];
+  burst(h.x, h.y, 40, [255,77,109]);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); }
+  G.maxLayers = M.active.size;
+  M.end();
+  const isBest = G.score > G.best;
+  if (isBest) { G.best = G.score; saveBest(G.best); }
+  $('overTitle').textContent = G.won ? 'TABULEIRO CHEIO' : 'FIM DA FAIXA';
+  $('fScore').textContent = G.score; $('fFoods').textContent = G.foods; $('fLayers').textContent = G.maxLayers + '/' + LAYERS.length;
+  $('newBest').hidden = !isBest || G.score === 0;
+  $('overMsg').textContent = G.won ? 'Você preencheu tudo. A faixa está completa.'
+    : G.foods === 0 ? 'Pegue a primeira comida para gravar sua primeira nota.'
+    : `Sua faixa chegou a ${G.maxLayers} camadas e ${M.slotOrder.length} notas suas no sequenciador.`;
+  updateHud(true);
+  const run = G.runId;
+  setTimeout(() => { if (G.state === 'over' && G.runId === run) showOverlay('over'); }, 900);
+}
+
+/* ---------- fluxo de telas ---------- */
+function showOverlay(id){
+  ['menu','pause','over'].forEach(o => $(o).hidden = o !== id);
+  wrap.classList.toggle('menu-open', id === 'menu');
+  const btn = { menu:'btnStart', pause:'btnResume', over:'btnRestartO' }[id];
+  if (btn) setTimeout(() => $(btn).focus({ preventScroll:true }), 30);
+}
+function hideOverlays(){ ['menu','pause','over'].forEach(o => $(o).hidden = true); wrap.classList.remove('menu-open'); }
+
+let starting = false;
+async function startGame(){
+  if (starting) return;          // evita duas partidas/dois relógios com cliques repetidos
+  starting = true;
+  try {
+    G.state = 'starting';
+    await A.unlock();
+    resetGame();
+    M.start(settings.bpm);       // M.start sempre para o relógio anterior antes de criar o novo
+    M.setFoods(0);
+    hideOverlays();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    G.state = 'playing'; G.skipDt = true;
+    updateHud(true);
+  } finally { starting = false; }
+}
+async function restartGame(){
+  if (G.state === 'menu') return;
+  if (A.ctx && A.ctx.state === 'suspended') await A.ctx.resume();
+  startGame();
+}
+function pauseGame(){
+  if (G.state !== 'playing') return;
+  G.state = 'paused';            // o loop para de mover a cobrinha no mesmo quadro
+  if (A.ctx) A.ctx.suspend();    // congela o relógio de áudio: nada é reagendado nem duplicado
+  showOverlay('pause'); updateHud(true);
+}
+async function resumeGame(){
+  if (G.state !== 'paused') return;
+  if (A.ctx) await A.ctx.resume();
+  if (G.state !== 'paused') return; // o jogador foi ao menu ou reiniciou enquanto o áudio voltava
+  hideOverlays();
+  G.state = 'playing'; G.skipDt = true;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  updateHud(true);
+}
+async function toMenu(){
+  if (A.ctx && A.ctx.state === 'suspended') await A.ctx.resume();
+  M.stop(0.08);
+  G.state = 'menu';
+  $('menuBest').textContent = G.best;
+  showOverlay('menu'); updateHud(true);
+}
+
+/* ---------- partículas ---------- */
+function burst(cx, cy, n, rgb){
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 7;
+    G.particles.push({ x:cx + 0.5, y:cy + 0.5, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, life:1, rgb, size:0.08 + Math.random() * 0.12 });
+  }
+  if (G.particles.length > 400) G.particles.splice(0, G.particles.length - 400);
+}
+
+/* ================= RENDER ================= */
+let cssSize = 600, dpr = 1;
+function resizeBoard(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cssSize = canvas.clientWidth || 600;
+  canvas.width = Math.round(cssSize * dpr); canvas.height = Math.round(cssSize * dpr);
+}
+new ResizeObserver(resizeBoard).observe(canvas);
+resizeBoard();
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function snakePath(){
+  const s = G.snake, a = G.alpha, pts = [];
+  if (!s.length) return pts;
+  pts.push({ x:lerp(G.prevHead.x, s[0].x, a), y:lerp(G.prevHead.y, s[0].y, a) });
+  for (let i = 1; i < s.length; i++) pts.push({ x:s[i].x, y:s[i].y });
+  if (!G.grew && s.length > 1) {
+    const tl = s[s.length - 1];
+    pts.push({ x:lerp(G.prevTail.x, tl.x, a), y:lerp(G.prevTail.y, tl.y, a) });
+  }
+  return pts;
+}
+
+function draw(now, dt){
+  const c = g2, W = cssSize, cs = W / Math.max(COLS, ROWS);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, W);
+
+  // grade que pulsa com o kick
+  const bg = c.createLinearGradient(0, 0, 0, W);
+  bg.addColorStop(0, '#0c0a24'); bg.addColorStop(1, '#120c30');
+  c.fillStyle = bg; c.fillRect(0, 0, W, W);
+  c.strokeStyle = `rgba(120,100,255,${0.07 + G.pulse * 0.12})`; c.lineWidth = 1;
+  c.beginPath();
+  for (let i = 1; i < COLS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(p, 0); c.lineTo(p, W); }
+  for (let i = 1; i < ROWS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(0, p); c.lineTo(W, p); }
+  c.stroke();
+  if (G.clapPulse > 0.01) { c.fillStyle = `rgba(255,63,180,${G.clapPulse * 0.06})`; c.fillRect(0, 0, W, W); }
+
+  // comida
+  if (G.food) {
+    const born = Math.min(1, (now - G.foodBorn) / 220);
+    const fx = (G.food.x + 0.5) * cs, fy = (G.food.y + 0.5) * cs;
+    const r = cs * (0.28 + G.pulse * 0.08) * (0.4 + 0.6 * born);
+    c.save();
+    c.shadowColor = '#ff3fb4'; c.shadowBlur = 18 + G.pulse * 16;
+    c.fillStyle = '#ff3fb4';
+    c.beginPath(); c.arc(fx, fy, r, 0, Math.PI * 2); c.fill();
+    c.shadowBlur = 0; c.fillStyle = '#ffd6ef';
+    c.beginPath(); c.arc(fx - r * 0.25, fy - r * 0.25, r * 0.35, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = `rgba(255,63,180,${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(fx, fy, r + cs * 0.25 * G.pulse + 2, 0, Math.PI * 2); c.stroke();
+    c.restore();
+  }
+
+  // cobra
+  const pts = snakePath();
+  if (pts.length) {
+    const dead = G.state === 'over';
+    const blink = dead && Math.floor((now - G.deadAt) / 120) % 2 === 0 && now - G.deadAt < 900;
+    const P = p => [(p.x + 0.5) * cs, (p.y + 0.5) * cs];
+    const [hx, hy] = P(pts[0]), [tx, ty] = P(pts[pts.length - 1]);
+    const grad = c.createLinearGradient(hx, hy, tx, ty);
+    if (dead) { grad.addColorStop(0, '#ff4d6d'); grad.addColorStop(1, '#7a1a3a'); }
+    else { grad.addColorStop(0, '#3ff0ff'); grad.addColorStop(1, '#9d6bff'); }
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(hx, hy);
+    for (let i = 1; i < pts.length; i++) { const [x, y] = P(pts[i]); c.lineTo(x, y); }
+    if (pts.length === 1) c.lineTo(hx + 0.01, hy);
+    c.strokeStyle = grad;
+    c.shadowColor = dead ? '#ff4d6d' : '#3ff0ff'; c.shadowBlur = 10 + G.pulse * 12;
+    c.lineWidth = cs * (0.66 + G.pulse * 0.05);
+    c.globalAlpha = blink ? 0.35 : 1;
+    c.stroke();
+    c.shadowBlur = 0;
+    c.lineWidth = cs * 0.18; c.strokeStyle = 'rgba(255,255,255,.22)'; c.stroke();
+    // cabeça e olhos
+    const dx = G.dir.x, dy = G.dir.y;
+    c.fillStyle = dead ? '#ff4d6d' : '#3ff0ff';
+    c.beginPath(); c.arc(hx, hy, cs * 0.4, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#07061a';
+    const ex = -dy, ey = dx;
+    [-1, 1].forEach(sg => {
+      c.beginPath();
+      c.arc(hx + dx * cs * 0.14 + ex * sg * cs * 0.17, hy + dy * cs * 0.14 + ey * sg * cs * 0.17, cs * 0.075, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.restore();
+  }
+
+  // partículas
+  if (G.particles.length) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    G.particles = G.particles.filter(p => {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt * 1.6;
+      if (p.life <= 0) return false;
+      c.fillStyle = `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]},${p.life})`;
+      c.beginPath(); c.arc(p.x * cs, p.y * cs, cs * p.size * (0.5 + p.life), 0, Math.PI * 2); c.fill();
+      return true;
+    });
+    c.restore();
+  }
+  if (G.flash > 0.01) { c.fillStyle = `rgba(255,77,109,${G.flash * 0.25})`; c.fillRect(0, 0, W, W); }
+}
+
+/* ---------- visualizador (dados reais do AnalyserNode) ---------- */
+const viz = $('viz'), vctx = viz.getContext('2d');
+let vW = 300, vH = 96;
+function resizeViz(){ const d = Math.min(window.devicePixelRatio || 1, 2); vW = viz.clientWidth || 300; vH = viz.clientHeight || 96; viz.width = vW * d; viz.height = vH * d; vctx.setTransform(d, 0, 0, d, 0, 0); }
+new ResizeObserver(resizeViz).observe(viz); resizeViz();
+const BARS = 32, peaks = new Float32Array(BARS);
+function drawViz(){
+  vctx.clearRect(0, 0, vW, vH);
+  let data = null;
+  if (A.ctx && A.ctx.state === 'running') { A.analyser.getByteFrequencyData(A.freq); data = A.freq; }
+  const n = data ? data.length : 1, gap = 2, bw = (vW - gap * (BARS - 1)) / BARS;
+  const grad = vctx.createLinearGradient(0, vH, 0, 0);
+  grad.addColorStop(0, '#9d6bff'); grad.addColorStop(0.6, '#3ff0ff'); grad.addColorStop(1, '#ff3fb4');
+  vctx.fillStyle = grad;
+  for (let i = 0; i < BARS; i++) {
+    let v = 0;
+    if (data) {
+      // bandas logarítmicas de ~40 Hz a ~16 kHz
+      const lo = Math.floor(Math.pow(n * 0.7, i / BARS)), hi = Math.max(lo + 1, Math.floor(Math.pow(n * 0.7, (i + 1) / BARS)));
+      for (let k = lo; k < hi; k++) v = Math.max(v, data[k]);
+      v /= 255;
+    }
+    const h = Math.max(2, v * (vH - 6));
+    const x = i * (bw + gap);
+    vctx.globalAlpha = 1; vctx.fillRect(x, vH - h, bw, h);
+    peaks[i] = Math.max(peaks[i] - 0.012, v);
+    vctx.globalAlpha = 0.8; vctx.fillStyle = '#ece9ff';
+    vctx.fillRect(x, vH - Math.max(2, peaks[i] * (vH - 6)) - 3, bw, 2);
+    vctx.fillStyle = grad;
+  }
+  vctx.globalAlpha = 1;
+}
+
+/* ---------- eventos sincronizados com o áudio ---------- */
+let audioStep = -1;
+const beatEls = [...$('beats').children];
+function drainEvents(){
+  if (!A.ctx || !M.events.length) return;
+  const now = A.ctx.currentTime;
+  M.events = M.events.filter(e => {
+    if (e.t > now) return true;
+    if (e.type === 'kick') {
+      G.pulse = 1;
+      beatEls.forEach((b, i) => { b.classList.toggle('on', i === e.beat); b.classList.toggle('down', i === 0 && e.beat === 0); });
+    } else if (e.type === 'clap') G.clapPulse = 1;
+    else if (e.type === 'step') audioStep = e.step;
+    else if (e.type === 'layer') { toast('+ ' + e.names.join(' · ')); updateHud(true); }
+    else if (e.type === 'eat') updateSeq(true);
+    return false;
+  });
+  if (M.events.length > 300) M.events.splice(0, M.events.length - 300);
+}
+
+let toastTimer = null;
+function toast(msg){
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+/* ================= HUD ================= */
+const seqEls = [];
+for (let i = 0; i < 16; i++) { const d = document.createElement('i'); $('seq').appendChild(d); seqEls.push(d); }
+let lastSeqKey = '';
+function updateSeq(force){
+  const cur = M.running ? audioStep % 16 : -1;
+  const key = cur + '|' + M.slots.map(s => s ? 1 : 0).join('');
+  if (!force && key === lastSeqKey) return;
+  lastSeqKey = key;
+  seqEls.forEach((el, i) => { el.classList.toggle('on', !!M.slots[i]); el.classList.toggle('now', i === cur); });
+}
+
+const chipsEl = $('chips');
+LAYERS.forEach(L => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.id = 'chip-' + L.id; b.type = 'button';
+  b.addEventListener('click', () => { M.toggleMute(L.id); updateHud(true); b.blur(); });
+  chipsEl.appendChild(b);
+});
+
+let hudKey = '';
+function updateHud(force){
+  const key = [G.state, G.score, G.foods, M.bpm, M.active.size, M.pending.size, M.muted.size, G.best,
+    settings.difficulty, settings.speed, settings.tempoRamp, settings.bpm, G.moveMs].join('|');
+  if (!force && key === hudKey) return;
+  hudKey = key;
+  $('sScore').textContent = G.score; $('sFoods').textContent = G.foods; $('sBest').textContent = G.best;
+  // música
+  $('sBpm').textContent = M.running || G.state === 'over' ? M.bpm : settings.bpm;
+  $('sRamp').textContent = settings.tempoRamp ? 'BPM sobe a cada 10 comidas' : 'BPM fixo';
+  // cobrinha (no menu mostra a prévia das configurações atuais)
+  const inMenu = G.state === 'menu';
+  const prof = inMenu || !G.speed ? speedProfile() : G.speed;
+  const ms = inMenu ? prof.startMs : G.moveMs;
+  const span = Math.max(1, prof.startMs - prof.minMs);
+  const frac = Math.min(1, Math.max(0, (prof.startMs - ms) / span));
+  $('sDiff').textContent = diff().name + ' · ' + SPEEDS[settings.speed].name + ' · ' + COLS + '×' + ROWS;
+  $('sSpeed').textContent = movesPerSec(ms);
+  $('sLevel').textContent = ms <= prof.minMs ? 'Nível máx.' : 'Nível ' + (1 + Math.floor(frac * 9));
+  $('sSpeedBar').style.width = (frac * 100) + '%';
+  $('sMoveMs').textContent = ms;
+  $('sMaxSpeed').textContent = movesPerSec(prof.minMs);
+  updateSpeedPreview();
+  const inGame = M.running;
+  let activeCount = 0;
+  LAYERS.forEach(L => {
+    const b = $('chip-' + L.id), th = threshold(L);
+    const act = M.active.has(L.id) && (inGame || G.state === 'over'), pen = M.pending.has(L.id), mut = M.muted.has(L.id);
+    if (act) activeCount++;
+    b.className = 'chip' + (act ? (mut ? ' muted' : ' active') : pen ? ' pending' : '');
+    b.disabled = !(act && inGame);
+    b.innerHTML = '';
+    b.append(L.name);
+    if (!act) { const em = document.createElement('em'); em.textContent = pen ? 'próx. compasso' : (th > 0 ? th : '—'); b.append(em); }
+    b.setAttribute('aria-pressed', act && !mut ? 'true' : 'false');
+    b.title = act ? (mut ? 'Silenciada · toque para voltar' : 'Ativa · toque para silenciar') : `Entra com ${th} comidas`;
+  });
+  $('sLayerCount').textContent = activeCount + '/' + LAYERS.length;
+  // próxima camada
+  const order = settings.tiers.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const next = order.find(o => o.v > G.foods);
+  if (next) {
+    const prev = order.filter(o => o.v <= G.foods).reduce((m, o) => Math.max(m, o.v), 0);
+    const left = next.v - G.foods;
+    $('sNext').textContent = `Próxima: ${TIER_LABELS[next.i]} em ${left} ${left === 1 ? 'comida' : 'comidas'}`;
+    $('sNextBar').style.width = ((G.foods - prev) / Math.max(1, next.v - prev) * 100) + '%';
+  } else {
+    $('sNext').textContent = 'Todas as camadas no ar. A faixa segue variando a cada 10 comidas.';
+    $('sNextBar').style.width = '100%';
+  }
+  $('btnPause').textContent = G.state === 'paused' ? 'Continuar' : 'Pausar';
+  $('btnPause').disabled = !(G.state === 'playing' || G.state === 'paused');
+  $('btnRestart').disabled = G.state === 'menu';
+  updateSeq(true);
+}
+
+/* ================= LOOP ================= */
+let lastTs = performance.now();
+function frame(ts){
+  let dt = (ts - lastTs) / 1000; lastTs = ts;
+  if (G.skipDt) { dt = 0; G.skipDt = false; }
+  dt = Math.min(dt, 0.1);
+  // movimento por intervalo fixo (G.moveMs); o quadro só interpola a posição desenhada
+  if (G.state === 'playing') {
+    G.clockMs += dt * 1000;
+    G.acc += dt * 1000;
+    while (G.acc >= G.moveMs && G.state === 'playing') { G.acc -= G.moveMs; step(); }
+    if (G.state === 'playing') G.alpha = G.acc / G.moveMs;
+  }
+  drainEvents();
+  G.pulse *= Math.exp(-dt * 7); G.clapPulse *= Math.exp(-dt * 9); G.flash *= Math.exp(-dt * 3);
+  wrap.style.setProperty('--pulse', G.pulse.toFixed(3));
+  draw(ts, dt);
+  drawViz();
+  if (M.running) { $('sBar').textContent = Math.max(0, Math.floor(audioStep / 16) + 1); updateSeq(false); }
+  updateHud(false);
+  requestAnimationFrame(frame);
+}
+
+/* ================= INPUT ================= */
+const KEYMAP = { ArrowUp:'up', KeyW:'up', ArrowDown:'down', KeyS:'down', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right' };
+window.addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName;
+  const onControl = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SUMMARY' || tag === 'SELECT';
+  const dir = KEYMAP[e.code];
+  if (G.state === 'playing') {
+    if (dir) {
+      e.preventDefault();
+      if (onControl) e.target.blur();
+      if (!e.repeat) setDir(dir);   // segurar a tecla não enche a fila de curvas
+      return;
+    }
+    if (e.code === 'KeyP' || e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); pauseGame(); return; }
+  } else if (G.state === 'paused') {
+    if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); resumeGame(); return; }
+  }
+  if (e.code === 'KeyM' && tag !== 'INPUT') { setMusicOn(!settings.musicOn); return; }
+  if ((e.code === 'Enter' || e.code === 'Space') && !onControl) {
+    e.preventDefault();
+    if (G.state === 'menu' || G.state === 'over') startGame();
+    else if (G.state === 'paused') resumeGame();
+  }
+});
+
+// toque: deslizar no tabuleiro + d-pad
+let touch0 = null;
+wrap.addEventListener('touchstart', e => { if (G.state === 'playing') { touch0 = { x:e.touches[0].clientX, y:e.touches[0].clientY }; } }, { passive:true });
+wrap.addEventListener('touchmove', e => {
+  if (!touch0 || G.state !== 'playing') return;
+  const t = e.touches[0], dx = t.clientX - touch0.x, dy = t.clientY - touch0.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > 22) {
+    setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    touch0 = { x:t.clientX, y:t.clientY };
+  }
+}, { passive:true });
+wrap.addEventListener('touchend', () => { touch0 = null; });
+document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setDir(b.dataset.dir); }));
+
+$('btnStart').addEventListener('click', startGame);
+$('btnResume').addEventListener('click', resumeGame);
+$('btnRestartP').addEventListener('click', restartGame);
+$('btnMenuP').addEventListener('click', toMenu);
+$('btnRestartO').addEventListener('click', restartGame);
+$('btnMenuO').addEventListener('click', toMenu);
+$('btnPause').addEventListener('click', e => { G.state === 'paused' ? resumeGame() : pauseGame(); e.currentTarget.blur(); });
+$('btnRestart').addEventListener('click', e => { e.currentTarget.blur(); restartGame(); });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('pagehide', () => { M.stop(0); if (A.ctx) A.ctx.close(); A.ctx = null; });
+
+/* ---------- controles de configuração ---------- */
+function syncControls(){
+  document.querySelectorAll('[data-k]').forEach(el => { el.value = settings[el.dataset.k]; });
+  document.querySelectorAll('[data-out]').forEach(el => {
+    const k = el.dataset.out, v = settings[k];
+    el.textContent = k === 'bpm' ? v : Math.round(v * 100) + '%';
+  });
+  document.querySelectorAll('[data-toggle=musicOn]').forEach(el => {
+    el.setAttribute('aria-pressed', settings.musicOn ? 'true' : 'false');
+    el.textContent = settings.musicOn ? 'LIGADA' : 'DESLIGADA';
+  });
+  document.querySelectorAll('input[name=diff]').forEach(r => r.checked = r.value === settings.difficulty);
+  document.querySelectorAll('input[name=speed]').forEach(r => r.checked = r.value === settings.speed);
+  $('tempoRamp').checked = settings.tempoRamp;
+  $('menuBest').textContent = G.best;
+  updateSpeedPreview();
+}
+function updateSpeedPreview(){
+  const p = speedProfile(), foodsToMax = Math.ceil((p.startMs - p.minMs) / p.msPerFood);
+  const b = BOARDS[settings.difficulty];
+  $('speedPreview').innerHTML = `Mapa <b>${b.cols} × ${b.rows}</b>. Começa com <b>${movesPerSec(p.startMs)}</b> mov/s e chega a no máximo <b>${movesPerSec(p.minMs)}</b> mov/s depois de ${foodsToMax} comidas.`;
+}
+function setMusicOn(on){ settings.musicOn = on; A.applyVolumes(); saveSettings(); syncControls(); }
+
+document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
+  const k = el.dataset.k;
+  settings[k] = k === 'bpm' ? parseInt(el.value, 10) : parseFloat(el.value);
+  if (k === 'musicVol' || k === 'sfxVol') A.applyVolumes();
+  saveSettings(); syncControls(); updateHud(true);
+}));
+document.querySelectorAll('[data-toggle=musicOn]').forEach(el => el.addEventListener('click', () => setMusicOn(!settings.musicOn)));
+document.querySelectorAll('input[name=diff]').forEach(r => r.addEventListener('change', () => { settings.difficulty = r.value; saveSettings();
+  if (G.state === 'menu') resetGame(); // prévia do novo tamanho de mapa atrás do menu
+  updateHud(true); }));
+// a velocidade vale a partir da próxima partida e nunca mexe no BPM
+document.querySelectorAll('input[name=speed]').forEach(r => r.addEventListener('change', () => { settings.speed = r.value; saveSettings(); updateHud(true); }));
+$('tempoRamp').addEventListener('change', e => { settings.tempoRamp = e.target.checked; saveSettings(); });
+
+const tiersEl = $('tiers');
+TIER_LABELS.forEach((label, i) => {
+  const id = 'tier' + i, lab = document.createElement('label'), inp = document.createElement('input');
+  lab.htmlFor = id; lab.textContent = label;
+  inp.type = 'number'; inp.id = id; inp.min = 1; inp.max = 200; inp.value = settings.tiers[i];
+  inp.addEventListener('change', () => {
+    const v = Math.max(1, Math.min(200, parseInt(inp.value, 10) || DEFAULTS.tiers[i]));
+    inp.value = v; settings.tiers[i] = v; saveSettings(); updateHud(true);
+  });
+  tiersEl.append(lab, inp);
+});
+
+/* ================= BOOT ================= */
+resetGame();
+G.state = 'menu';
+syncControls();
+updateHud(true);
+showOverlay('menu');
+requestAnimationFrame(frame);
+})();
+</script>

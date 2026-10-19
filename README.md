@@ -1,0 +1,97 @@
+# Snake Beats
+
+Snake Beats é o clássico jogo da cobrinha com uma trilha eletrônica que você monta enquanto joga. Cada comida coletada dispara um beat no tempo da música e grava uma nota num sequenciador de 16 passos. Conforme a pontuação sobe, novas camadas entram na faixa: hi-hats, percussão, synth pad, clap, arpejo, melodia e efeitos.
+
+Tudo roda num único arquivo HTML, sem dependências nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
+
+## Como jogar
+
+Abra `snake-beats.html` no navegador e clique em **Jogar**. O áudio só começa depois desse clique, porque os navegadores bloqueiam som automático.
+
+| Ação | Teclado | Toque |
+|---|---|---|
+| Mover | Setas ou WASD | Deslizar no tabuleiro ou direcional na tela |
+| Pausar / continuar | P, Esc ou Espaço | Botão Pausar |
+| Ligar / desligar música | M | Botão Música |
+| Iniciar / jogar de novo | Enter | Botão Jogar |
+
+Pegue as comidas, cresça e evite as paredes e o próprio corpo. Comidas pegas em menos de 4 segundos uma da outra contam como combo e valem mais pontos.
+
+## Recursos
+
+- **Música sincronizada ao BPM.** Um agendador com antecedência coloca cada nota no relógio do áudio, não em timers do navegador. As coletas esperam a próxima semicolcheia, e as camadas novas entram no início do compasso seguinte.
+- **Faixa que evolui.** Começa com kick, baixo e as suas notas, e ganha camadas conforme as comidas:
+
+  | Comidas | Camadas |
+  |---|---|
+  | 0 | Kick, baixo e suas notas |
+  | 3 | Hi-hats e percussão |
+  | 5 | Synth pad |
+  | 10 | Clap, arpejo e variações rítmicas |
+  | 20 | Melodia e efeitos (riser e impacto) |
+  | 35 | Drive (rolos de caixa e hats dobrados) |
+
+  Esses números podem ser mudados no menu, em "Progressão musical". Depois da última camada, o arpejo e o baixo continuam variando a cada 10 comidas. Qualquer camada ativa pode ser silenciada ou trazida de volta durante a partida, tocando no nome dela.
+- **Suas notas.** Cada comida grava uma nota no passo em que foi pega. Ela se repete a cada compasso dentro do acorde atual (Am–F–C–G), e o sequenciador guarda as 8 mais recentes.
+- **Dificuldades com mapa próprio:**
+
+  | Dificuldade | Mapa | Passo inicial | Passo mínimo |
+  |---|---|---|---|
+  | Fácil | 16 × 16 | 200 ms | 130 ms |
+  | Normal | 22 × 22 | 170 ms | 110 ms |
+  | Difícil | 28 × 28 | 145 ms | 95 ms |
+
+  O passo é o tempo entre um movimento e outro da cobrinha. Ele diminui 1 ms por comida até o mínimo. O seletor de velocidade multiplica esses valores: Lenta ×1,15, Normal ×1 e Rápida ×0,9.
+- **Velocidade e BPM independentes.** O BPM (96 a 140) controla só a música. A opção de aceleração musical sobe o BPM em 2 a cada 10 comidas, até +16, sem mudar a velocidade da cobrinha.
+- **Visual neon.** Movimento suave entre células, partículas nas coletas e grade que pulsa com o kick. O visualizador de áudio lê o som que está saindo de verdade.
+- **Mixer.** Volume separado para música e efeitos, que muda sem reiniciar a faixa.
+- **Persistência.** O recorde e as configurações ficam salvos no navegador (`localStorage`).
+- **Responsivo.** Funciona no desktop e no celular, com direcional na tela em dispositivos de toque.
+
+## Como funciona
+
+### Relógio musical
+
+O motor musical (`M`) roda um agendador a cada 25 ms que programa as notas dos próximos 120 ms no relógio do `AudioContext`. Cada passo é uma semicolcheia, com duração de `60 / BPM / 4` segundos. Como as notas são marcadas no relógio do áudio, a música mantém o tempo mesmo se a animação engasgar.
+
+### Coletas no tempo
+
+Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o próximo passo livre do grid, uma por passo, e toca exatamente uma vez. Se várias comidas forem pegas quase juntas, elas viram semicolcheias seguidas, sem descartar nenhuma.
+
+### Movimento da cobrinha
+
+A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a posição desenhada entre uma célula e outra. As mudanças de direção vão para uma fila de até 2 curvas. Cada curva é comparada com a direção que estará valendo quando ela for aplicada, então meia-volta nunca é aceita.
+
+### Pausa e reinício
+
+A pausa congela o `AudioContext` inteiro. Ao continuar, a música volta no mesmo compasso, sem notas duplicadas. Cada partida cria seu próprio grupo de nós de áudio. Ao reiniciar, o grupo anterior faz um fade-out curto e é desconectado, e as filas e as notas gravadas são zeradas.
+
+### Síntese
+
+Todos os instrumentos são feitos com osciladores, ruído branco e filtros:
+
+- **Kick:** seno com queda de frequência.
+- **Baixo:** dente de serra com sub-grave e filtro ressonante.
+- **Hats, clap e caixa:** ruído filtrado.
+- **Pad e melodia:** dentes de serra levemente desafinados.
+- **Arpejo e suas notas:** plucks curtos.
+
+O baixo, o pad e o arpejo "respiram" junto com o kick (sidechain). Há delay e reverb gerado no próprio código, e um compressor no final evita distorção.
+
+## Configuração
+
+Os valores principais ficam no topo do script em `snake-beats.html`:
+
+- `DIFFS`: velocidade inicial, velocidade mínima, aceleração e multiplicador de pontos de cada dificuldade.
+- `BOARDS`: tamanho do mapa de cada dificuldade.
+- `SPEEDS`: multiplicadores do seletor de velocidade.
+- `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
+- `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
+- `DEFAULTS`: configurações iniciais, incluindo o BPM e os limites de cada camada.
+
+## Tecnologia
+
+- HTML, CSS e JavaScript puro
+- Canvas 2D para o tabuleiro e o visualizador
+- Web Audio API para síntese, agendamento, sidechain, delay, reverb e análise de frequência
+- Fontes do Google Fonts (Tilt Neon, Chakra Petch e JetBrains Mono), com alternativas do sistema se não carregarem
