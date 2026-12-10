@@ -138,8 +138,6 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
 .snake-speed span{color:var(--cyan)}
 .lvl{margin-left:auto;display:flex;flex-direction:column;gap:6px;min-width:96px;font-size:12px;color:var(--dim);text-align:right;font-family:var(--f-mono)}
 .lvl .bar i{background:linear-gradient(90deg,var(--cyan),var(--violet))}
-.speed-preview{margin:0;font-size:12.5px;color:var(--dim);font-family:var(--f-mono);line-height:1.45}
-.speed-preview b{color:var(--cyan);font-weight:600}
 .meta{flex-wrap:wrap;gap:4px 12px;display:flex;justify-content:space-between;font-size:12px;color:var(--dim);font-family:var(--f-mono)}
 .next{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .bar{height:6px;background:var(--panel-2);border-radius:99px;overflow:hidden}
@@ -240,7 +238,6 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
                 <input type="radio" name="speed" id="spNormal" value="normal"><label for="spNormal">Normal</label>
                 <input type="radio" name="speed" id="spFast" value="fast"><label for="spFast">Rápida</label>
               </div>
-              <p class="speed-preview full" id="speedPreview" aria-live="polite"></p>
 
               <label for="bpmMenu">BPM da música</label>
               <div class="ctl"><input type="range" id="bpmMenu" data-k="bpm" min="96" max="140" step="1"><output data-out="bpm"></output></div>
@@ -1088,7 +1085,8 @@ function draw(now, dt){
 
   // comida
   if (G.food) {
-    const born = Math.min(1, (now - G.foodBorn) / 220);
+    // o horário do quadro pode ser anterior ao nascimento da comida: limita a 0..1 para o raio nunca ficar negativo
+    const born = Math.min(1, Math.max(0, (now - G.foodBorn) / 220));
     const fx = (G.food.x + 0.5) * cs, fy = (G.food.y + 0.5) * cs;
     const r = cs * (0.28 + G.pulse * 0.08) * (0.4 + 0.6 * born);
     c.save();
@@ -1254,7 +1252,6 @@ function updateHud(force){
   $('sSpeedBar').style.width = (frac * 100) + '%';
   $('sMoveMs').textContent = ms;
   $('sMaxSpeed').textContent = movesPerSec(prof.minMs);
-  updateSpeedPreview();
   const inGame = M.running;
   let activeCount = 0;
   LAYERS.forEach(L => {
@@ -1293,7 +1290,7 @@ let lastTs = performance.now();
 function frame(ts){
   let dt = (ts - lastTs) / 1000; lastTs = ts;
   if (G.skipDt) { dt = 0; G.skipDt = false; }
-  dt = Math.min(dt, 0.1);
+  dt = Math.min(Math.max(dt, 0), 0.1); // o primeiro quadro pode ter horário anterior ao lastTs
   // movimento por intervalo fixo (G.moveMs); o quadro só interpola a posição desenhada
   if (G.state === 'playing') {
     G.clockMs += dt * 1000;
@@ -1377,12 +1374,6 @@ function syncControls(){
   document.querySelectorAll('input[name=speed]').forEach(r => r.checked = r.value === settings.speed);
   $('tempoRamp').checked = settings.tempoRamp;
   $('menuBest').textContent = G.best;
-  updateSpeedPreview();
-}
-function updateSpeedPreview(){
-  const p = speedProfile(), foodsToMax = Math.ceil((p.startMs - p.minMs) / p.msPerFood);
-  const b = BOARDS[settings.difficulty];
-  $('speedPreview').innerHTML = `Mapa <b>${b.cols} × ${b.rows}</b>. Começa com <b>${movesPerSec(p.startMs)}</b> mov/s e chega a no máximo <b>${movesPerSec(p.minMs)}</b> mov/s depois de ${foodsToMax} comidas.`;
 }
 function setMusicOn(on){ settings.musicOn = on; A.applyVolumes(); saveSettings(); syncControls(); }
 
