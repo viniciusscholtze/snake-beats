@@ -1,12 +1,16 @@
 # Snake Beats
 
+**[▶ Jogar no navegador](https://viniciusscholtze.github.io/snake-beats/)**
+
 Snake Beats é o clássico jogo da cobrinha com uma trilha eletrônica que você monta enquanto joga. Cada comida coletada dispara um beat no tempo da música e grava uma nota num sequenciador de 16 passos. Conforme a pontuação sobe, novas camadas entram na faixa: hi-hats, percussão, synth pad, clap, arpejo, melodia e efeitos.
 
 Tudo roda num único arquivo HTML, sem dependências nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
 
 ## Como jogar
 
-Abra `snake-beats.html` no navegador e clique em **Jogar**. O áudio só começa depois desse clique, porque os navegadores bloqueiam som automático.
+Acesse **https://viniciusscholtze.github.io/snake-beats/** e clique em **Jogar**. Não precisa baixar nada.
+
+Para jogar offline, baixe o repositório e abra `index.html` no navegador. O áudio só começa depois do clique em **Jogar**, porque os navegadores bloqueiam som automático.
 
 | Ação | Teclado | Toque |
 |---|---|---|
@@ -80,7 +84,7 @@ O baixo, o pad e o arpejo "respiram" junto com o kick (sidechain). Há delay e r
 
 ## Configuração
 
-Os valores principais ficam no topo do script em `snake-beats.html`:
+Os valores principais ficam no topo do script em `index.html`:
 
 - `DIFFS`: velocidade inicial, velocidade mínima, aceleração e multiplicador de pontos de cada dificuldade.
 - `BOARDS`: tamanho do mapa de cada dificuldade.
