@@ -43,7 +43,8 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
   As barras na borda de baixo do tabuleiro mostram quanto falta para cada efeito acabar.
 - **Bônus de ritmo:** um anel se fecha em volta da comida a cada batida e fica amarelo enquanto o bônus vale. Pegar a comida na batida vale 1,5 vez os pontos; em cheio, o dobro. Fora da batida, os pontos são os normais. O placar e a tela de fim mostram quantas foram na batida.
 - **Obstáculos:** a cada 3 comidas surge um bloco, até ocupar 5% do mapa. O lugar pisca em vermelho por pelo menos 2,5 segundos antes, e bater no bloco acaba a partida. Os blocos nunca encostam uns nos outros nem na borda, então sempre há passagem.
-- **Relaxar:** sem derrota, para só montar a música. A cobrinha atravessa o próprio corpo e as bordas, a velocidade não aumenta e ela para de crescer quando ocupa um quarto do mapa. Não tem recorde e não combina com Obstáculos (ligar um desliga o outro). Para sair, pause e volte ao menu.
+- **Relaxar:** sem derrota, para só montar a música. A cobrinha atravessa o próprio corpo e as bordas, a velocidade não aumenta e ela para de crescer quando ocupa um quarto do mapa. Não tem recorde e não combina com Obstáculos nem com Contra o tempo (ligar um desliga o outro). Para sair, pause e volte ao menu.
+- **Contra o tempo:** 2 minutos para fazer o máximo de pontos. Um relógio no canto do tabuleiro mostra o tempo que falta e fica vermelho nos últimos 10 segundos. Bater ainda acaba a partida antes da hora. Quando o tempo acaba, aparece "Tempo esgotado" e a pontuação vale para um recorde próprio.
 
 ## Recursos
 
