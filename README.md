@@ -36,9 +36,9 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
 
   | Comida | Efeito |
   |---|---|
-  | Dourada (losango) | Vale 3 vezes os pontos e some mais rápido |
-  | Azul (quadrado) | Câmera lenta por 6 segundos, sem mudar a música |
-  | Roxa (triângulo) | Pontos em dobro por 8 segundos |
+  | Dourada (3x) | Vale 3 vezes os pontos e some mais rápido |
+  | Azul (floco de neve) | Câmera lenta por 6 segundos, sem mudar a música |
+  | Roxa (2x) | Pontos em dobro por 8 segundos |
 
   As barras na borda de baixo do tabuleiro mostram quanto falta para cada efeito acabar.
 - **Bônus de ritmo:** um anel se fecha em volta da comida a cada batida e fica amarelo enquanto o bônus vale. Pegar a comida na batida vale 1,5 vez os pontos; em cheio, o dobro. Fora da batida, os pontos são os normais. O placar e a tela de fim mostram quantas foram na batida.

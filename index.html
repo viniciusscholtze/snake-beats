@@ -142,7 +142,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
 .mod-item[aria-checked=true]{border-color:var(--violet)}
 .mod-item[aria-checked=true] .sw{background:var(--violet);border-color:var(--violet)}
 .mod-item[aria-checked=true] .sw::after{transform:translateX(18px);background:#fff}
-.mod-item svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.mod-item svg{width:20px;height:14px;vertical-align:-2px;margin-right:5px}
 .mods-on{font-size:12px;color:var(--violet)}
 .combo-row{display:flex;justify-content:space-between;gap:8px;font-family:var(--f-mono);font-size:12px;color:var(--dim)}
 .combo-row.on{color:var(--amber)}
@@ -503,12 +503,18 @@ const SPEEDS = {
 };
 const COMBO_MS = 4000;      // tempo para pegar a próxima comida sem perder o combo
 // Modificações: mudam as regras, começam desligadas e têm recordes próprios
-const SHAPE_SVG = {
-  gold:   '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l6 6-6 6-6-6z" fill="#ffc65c"/></svg>',
-  slow:   '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="#6fb7ff"/></svg>',
-  double: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l6 10H0z" fill="#9d6bff"/></svg>',
-};
 const SLOW_MS = 6000, SLOW_FACTOR = 1.5, DOUBLE_MS = 8000, GOLD_MULT = 3;
+// floco de neve: seis braços com duas pontas cada, em um círculo de raio 1 (usado no tabuleiro e no menu)
+const FLAKE = [0, 1, 2, 3, 4, 5].flatMap(i => {
+  const at = (r, deg) => { const a = (i * 60 + deg - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
+  return [[[0, 0], at(1, 0)], [at(0.52, 0), at(0.88, 24)], [at(0.52, 0), at(0.88, -24)]];
+});
+const textIcon = (txt, color) => `<svg viewBox="0 0 20 14" aria-hidden="true"><text x="10" y="12" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="15" fill="${color}">${txt}</text></svg>`;
+const SHAPE_SVG = {
+  gold:   textIcon(GOLD_MULT + 'x', '#ffc65c'),
+  slow:   `<svg viewBox="-10 -7 20 14" aria-hidden="true"><path d="${FLAKE.map(([p, q]) => `M${p.map(v => (v * 6.4).toFixed(2))}L${q.map(v => (v * 6.4).toFixed(2))}`).join('')}" stroke="#6fb7ff" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>`,
+  double: textIcon('2x', '#b48cff'),
+};
 // Bônus de ritmo: distância até a batida mais próxima, em fração da batida (0 = em cima, 0.5 = no meio)
 const BEAT_HITS = [
   { max:0.1, mult:2,   label:'perfeito',  rgb:[63,240,255] },
@@ -524,7 +530,7 @@ const MODS = [
 const SPECIALS = {
   gold:   { rgb:[255,198,92],  ttl:1.6, chance:3 },
   slow:   { rgb:[111,183,255], ttl:2.4, chance:2 },
-  double: { rgb:[157,107,255], ttl:2.4, chance:2 },
+  double: { rgb:[180,140,255], ttl:2.4, chance:2 },
 };
 const MAX_QUEUED_TURNS = 2; // curvas antecipadas aceitas além do movimento atual
 // Curva imediata: no começo do movimento ele é refeito na nova direção; depois disso, o próximo é adiantado.
@@ -1497,21 +1503,29 @@ function draw(now, dt){
     c.restore();
   }
 
-  // comida especial: forma e cor próprias, com um anel que mostra o tempo restante
+  // comida especial: ícone e cor próprios (3x, floco de neve ou 2x), com um anel que mostra o tempo restante
   if (G.bonus) {
     const b = G.bonus, born = Math.min(1, Math.max(0, (now - b.born) / 220)), left = Math.max(0, (b.until - G.clockMs) / b.ttl);
-    const x = (b.x + 0.5) * cs, y = (b.y + 0.5) * cs, r = cs * (0.34 + G.pulse * 0.06) * (0.4 + 0.6 * born), gr = cs * (1.05 + G.pulse * 0.4);
+    const x = (b.x + 0.5) * cs, y = (b.y + 0.5) * cs, k = (1 + G.pulse * 0.12) * (0.4 + 0.6 * born), gr = cs * (1.15 + G.pulse * 0.4);
     c.save();
     c.drawImage(L.bonus[b.kind], x - gr, y - gr, gr * 2, gr * 2);
     c.fillStyle = c.strokeStyle = `rgb(${SPECIALS[b.kind].rgb})`;
     c.globalAlpha = left < 0.3 && Math.floor(G.clockMs / 130) % 2 ? 0.45 : 1; // pisca quando está acabando
-    c.beginPath();
-    if (b.kind === 'gold') { c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); }
-    else if (b.kind === 'double') { c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath(); }
-    else c.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
-    c.fill();
+    // fundo escuro para o ícone se destacar do brilho
+    const ink = c.fillStyle;
+    c.fillStyle = 'rgba(7,6,26,.72)'; c.beginPath(); c.arc(x, y, cs * 0.72, 0, Math.PI * 2); c.fill();
+    c.fillStyle = ink; c.lineCap = 'round';
+    if (b.kind === 'slow') {
+      const r = cs * 0.5 * k;
+      c.lineWidth = Math.max(1.4, cs * 0.09); c.beginPath();
+      FLAKE.forEach(([p, q]) => { c.moveTo(x + p[0] * r, y + p[1] * r); c.lineTo(x + q[0] * r, y + q[1] * r); });
+      c.stroke();
+    } else {
+      c.font = `700 ${(cs * 0.86 * k).toFixed(1)}px "Chakra Petch", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(b.kind === 'gold' ? GOLD_MULT + 'x' : '2x', x, y + cs * 0.04);
+    }
     c.lineWidth = Math.max(1.5, cs * 0.08);
-    c.beginPath(); c.arc(x, y, cs * 0.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); c.stroke();
+    c.beginPath(); c.arc(x, y, cs * 0.72, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); c.stroke();
     c.restore();
   }
 
