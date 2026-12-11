@@ -225,6 +225,11 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
   .mod-item{padding:9px 12px}
   .mod-item p{font-size:12px;line-height:1.35}
 }
+/* modificações em duas colunas quando a altura é pouca */
+@container tela (max-height:620px) and (min-width:380px){
+  .mods{display:grid;grid-template-columns:1fr 1fr}
+  .mod-item{align-content:start}
+}
 @container tela (max-height:440px){
   .overlay .inner{gap:7px}
   #menu .logo{font-size:min(34px,9cqw)}
@@ -520,11 +525,14 @@ const BEAT_HITS = [
   { max:0.1, mult:2,   label:'perfeito',  rgb:[63,240,255] },
   { max:0.2, mult:1.5, label:'na batida', rgb:[255,198,92] },
 ];
+// Obstáculos: um bloco a cada tantas comidas, até ocupar esta fração do mapa; antes de valer, ele avisa
+const BLOCK_EVERY = 3, BLOCK_MAX = 0.05, BLOCK_WARN_MS = 2500;
 const BEAT_OPEN = BEAT_HITS[BEAT_HITS.length - 1].max;
 const MODS = [
   { id:'wrap', name:'Sem paredes', desc:'A cobrinha sai por um lado e entra pelo outro. Só o próprio corpo derruba.' },
-  { id:'special', name:'Comidas especiais', desc:`De vez em quando surge uma comida extra, que some depois de alguns segundos.<br>${SHAPE_SVG.gold}Dourada: vale ${GOLD_MULT} vezes os pontos e some mais rápido.<br>${SHAPE_SVG.slow}Azul: câmera lenta por ${SLOW_MS / 1000} segundos.<br>${SHAPE_SVG.double}Roxa: pontos em dobro por ${DOUBLE_MS / 1000} segundos.` },
-  { id:'beat', name:'Bônus de ritmo', desc:'Pegue a comida quando o anel em volta dela se fechar, junto com a batida. Na batida vale 1,5 vez os pontos; em cheio, o dobro.' },
+  { id:'special', name:'Comidas especiais', desc:`Surge uma comida extra, por pouco tempo.<br>${SHAPE_SVG.gold}Vale ${GOLD_MULT} vezes os pontos.<br>${SHAPE_SVG.slow}Câmera lenta por ${SLOW_MS / 1000} segundos.<br>${SHAPE_SVG.double}Pontos em dobro por ${DOUBLE_MS / 1000} segundos.` },
+  { id:'beat', name:'Bônus de ritmo', desc:'Pegue a comida quando o anel se fechar, na batida: 1,5 vez os pontos. Em cheio, o dobro.' },
+  { id:'blocks', name:'Obstáculos', desc:`A cada ${BLOCK_EVERY} comidas surge um bloco. O lugar pisca em vermelho antes. Bater nele acaba a partida.` },
 ];
 // rgb = cor; ttl = folga de tempo em relação ao caminho até a comida; chance = peso no sorteio
 const SPECIALS = {
@@ -1073,7 +1081,7 @@ const G = {
   // stepMs = duração do movimento em andamento
   moveMs:170, stepMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
   redo:null, bend:null, // movimento atual ainda alterável e suavização visual da curva
-  particles:[], pulse:0, clapPulse:0, floats:[], bonus:null, nextBonus:0, slowUntil:0, doubleUntil:0, beatHits:0, combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
+  particles:[], pulse:0, clapPulse:0, floats:[], blocks:[], bonus:null, nextBonus:0, slowUntil:0, doubleUntil:0, beatHits:0, combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
   musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
 };
 const diff = () => DIFFS[settings.difficulty];
@@ -1101,7 +1109,7 @@ function resetGame(){
   G.snake = [{x,y},{x:x - 1,y},{x:x - 2,y}];
   G.dir = DIRS.right; G.queue = [];
   G.foods = 0; G.score = 0; G.combo = 0; G.maxCombo = 0; G.beatHits = 0; G.floats = [];
-  G.bonus = null; G.nextBonus = 3; G.slowUntil = G.doubleUntil = 0; G.lastEatAt = -1e9; G.clockMs = 0;
+  G.blocks = []; G.bonus = null; G.nextBonus = 3; G.slowUntil = G.doubleUntil = 0; G.lastEatAt = -1e9; G.clockMs = 0;
   G.speed = speedProfile();
   G.moveMs = G.stepMs = moveMsFor(G.speed, 0);
   G.acc = G.moveMs * EARLY_TURN; G.alpha = 0; // já aceita curva imediata no primeiro instante
@@ -1115,7 +1123,7 @@ function resetGame(){
 
 const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
 function freeCells(){
-  const occ = new Set([...G.snake, G.food, G.bonus].filter(Boolean).map(p => p.x + ',' + p.y)), free = [];
+  const occ = new Set([...G.snake, ...G.blocks, G.food, G.bonus].filter(Boolean).map(p => p.x + ',' + p.y)), free = [];
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!occ.has(x + ',' + y)) free.push({x,y});
   return free;
 }
@@ -1124,6 +1132,7 @@ function spawnFood(){
   G.food = null;
   let free = freeCells();
   if (!free.length && G.bonus) { G.bonus = null; free = freeCells(); } // a comida normal tem prioridade
+  if (!free.length && G.blocks.some(b => !b.solid)) { G.blocks = G.blocks.filter(b => b.solid); free = freeCells(); }
   if (!free.length) return false;
   G.food = pick(free);
   G.foodBorn = performance.now();
@@ -1149,6 +1158,24 @@ function tickSpecials(){
   if (G.bonus && G.clockMs >= G.bonus.until) G.bonus = null;
   refreshSpeed();
 }
+
+/* ---------- obstáculos ---------- */
+// Os blocos nunca encostam um no outro (nem na diagonal) nem na borda: assim não formam becos nem isolam partes do mapa.
+const stepsTo = (a, b) => Math.abs(gapX(a, b)) + Math.abs(gapY(a, b));
+function addBlock(){
+  if (G.blocks.length >= Math.floor(COLS * ROWS * BLOCK_MAX)) return;
+  const h = G.snake[0];
+  const free = freeCells().filter(p => p.x > 0 && p.y > 0 && p.x < COLS - 1 && p.y < ROWS - 1 && stepsTo(p, h) >= 6
+    && G.blocks.every(b => Math.max(Math.abs(b.x - p.x), Math.abs(b.y - p.y)) > 1));
+  if (free.length) G.blocks.push({ ...pick(free), solid:false, at:G.clockMs + BLOCK_WARN_MS });
+}
+// o bloco só passa a valer com a casa vazia e a cabeça a pelo menos 3 casas
+function tickBlocks(){
+  G.blocks.forEach(b => {
+    if (!b.solid && G.clockMs >= b.at && stepsTo(b, G.snake[0]) >= 3 && !G.snake.some(p => same(p, b))) b.solid = true;
+  });
+}
+const blocked = p => G.blocks.some(b => b.solid && same(b, p));
 
 /* ---------- mapa sem paredes ---------- */
 // casa vizinha na direção d, ou null se bater na parede
@@ -1199,7 +1226,7 @@ function advanceTurn(){
 function turnNow(d){
   if (!G.redo || G.acc / G.stepMs > LATE_TURN) return false;
   const nh = cellAhead(G.prevHead, d);
-  if (!nh || G.snake.some((p, i) => i > 0 && same(p, nh))) return false;
+  if (!nh || blocked(nh) || G.snake.some((p, i) => i > 0 && same(p, nh))) return false;
   const eating = same(nh, G.food) || same(nh, G.bonus);
   if (eating && same(nh, G.redo.tail)) return false;
   G.alpha = G.acc / G.stepMs;
@@ -1220,7 +1247,7 @@ function step(){
   }
   const head = G.snake[0];
   const nh = cellAhead(head, G.dir);
-  if (!nh) return die();
+  if (!nh || blocked(nh)) return die();
   const eating = same(nh, G.food) || same(nh, G.bonus);
   // a cauda sai da casa neste passo, a menos que a cobra esteja crescendo
   const n = eating ? G.snake.length : G.snake.length - 1;
@@ -1266,6 +1293,7 @@ function eat(p){
   if (kind) G.bonus = null;
   else if (!spawnFood()) { G.won = true; die(); }
   else if (modOn('special') && --G.nextBonus <= 0 && !G.bonus) { spawnBonus(); G.nextBonus = 3 + Math.floor(Math.random() * 3); }
+  if (modOn('blocks') && G.foods % BLOCK_EVERY === 0 && G.state === 'playing') addBlock();
   updateHud(true);
 }
 
@@ -1475,6 +1503,24 @@ function draw(now, dt){
   c.drawImage(L.bg, 0, 0, W, W);
   c.globalAlpha = 0.07 + G.pulse * 0.12; c.drawImage(L.grid, 0, 0, W, W); c.globalAlpha = 1;
   if (G.clapPulse > 0.01) { c.fillStyle = `rgba(255,63,180,${G.clapPulse * 0.06})`; c.fillRect(0, 0, W, W); }
+
+  // obstáculos: contorno vermelho piscando durante o aviso, depois o bloco cheio
+  if (G.blocks.length) {
+    c.save();
+    G.blocks.forEach(b => {
+      const m = cs * 0.07, x = b.x * cs + m, y = b.y * cs + m, n = cs - m * 2;
+      c.globalAlpha = 1;
+      if (b.solid) {
+        c.fillStyle = '#8f88c9'; c.fillRect(x, y, n, n);
+        c.fillStyle = '#4b4585'; c.fillRect(x + cs * 0.1, y + cs * 0.1, n - cs * 0.2, n - cs * 0.2);
+      } else {
+        const on = Math.floor(G.clockMs / 200) % 2 === 0;
+        c.globalAlpha = on ? 0.35 : 0.12; c.fillStyle = '#ff4d6d'; c.fillRect(x, y, n, n);
+        c.globalAlpha = on ? 1 : 0.5; c.strokeStyle = '#ff4d6d'; c.lineWidth = Math.max(1.5, cs * 0.09); c.strokeRect(x, y, n, n);
+      }
+    });
+    c.restore();
+  }
 
   // comida
   if (G.food) {
@@ -1769,6 +1815,7 @@ function frame(ts){
   if (G.state === 'playing') {
     G.clockMs += dt * 1000;
     if (modOn('special')) tickSpecials();
+    if (G.blocks.length) tickBlocks();
     G.acc += dt * 1000;
     while (G.acc >= G.stepMs && G.state === 'playing') { G.acc -= G.stepMs; step(); }
     advanceTurn();

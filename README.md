@@ -42,6 +42,7 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
 
   As barras na borda de baixo do tabuleiro mostram quanto falta para cada efeito acabar.
 - **Bônus de ritmo:** um anel se fecha em volta da comida a cada batida e fica amarelo enquanto o bônus vale. Pegar a comida na batida vale 1,5 vez os pontos; em cheio, o dobro. Fora da batida, os pontos são os normais. O placar e a tela de fim mostram quantas foram na batida.
+- **Obstáculos:** a cada 3 comidas surge um bloco, até ocupar 5% do mapa. O lugar pisca em vermelho por pelo menos 2,5 segundos antes, e bater no bloco acaba a partida. Os blocos nunca encostam uns nos outros nem na borda, então sempre há passagem.
 
 ## Recursos
 
