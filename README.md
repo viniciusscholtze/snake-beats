@@ -21,9 +21,11 @@ O áudio só começa depois do clique em **Jogar**, porque os navegadores bloque
 | Ligar / desligar música | M | Botão Música, no menu ou no Mixer |
 | Iniciar / jogar de novo | Enter | Botão Jogar ou Jogar de novo |
 
-Pegue as comidas, cresça e evite as paredes e o próprio corpo. O jogo pausa sozinho se você trocar de aba.
+Pegue as comidas, cresça e evite as paredes e o próprio corpo. A partida começa e volta da pausa com uma contagem 3-2-1 no ritmo da música, e durante ela já dá para escolher a direção de saída. O jogo pausa sozinho se você trocar de aba.
 
-**Pontuação:** cada comida vale 10 pontos. Comidas pegas em menos de 4 segundos uma da outra formam um combo, que soma 2 pontos por comida seguida, até +20. O total é multiplicado pela dificuldade: Fácil ×1, Normal ×1,5 e Difícil ×2.
+**Pontuação:** cada comida vale 10 pontos. Comidas pegas em menos de 4 segundos uma da outra formam um combo, que soma 2 pontos por comida seguida, até +20. O total é multiplicado pela dificuldade: Fácil ×1, Normal ×1,5 e Difícil ×2. A barra amarela no topo do tabuleiro mostra quanto tempo resta para manter o combo.
+
+Cada dificuldade tem o próprio recorde. No fim da partida aparecem pontos, comidas, camadas, tempo, maior combo e quanto faltou para o recorde.
 
 ## Recursos
 
@@ -54,7 +56,7 @@ Pegue as comidas, cresça e evite as paredes e o próprio corpo. O jogo pausa so
 - **Velocidade e BPM independentes.** O BPM (96 a 140) controla só a música. A opção de aceleração musical sobe o BPM em 2 a cada 10 comidas, até +16, sem mudar a velocidade da cobrinha.
 - **Visual neon.** Movimento suave entre células, partículas nas coletas e grade que pulsa com o kick. O visualizador de áudio lê o som que está saindo de verdade.
 - **Mixer.** Volume separado para música e efeitos, que muda sem reiniciar a faixa.
-- **Persistência.** O recorde e as configurações ficam salvos no navegador (`localStorage`).
+- **Persistência.** O recorde de cada dificuldade e as configurações ficam salvos no navegador (`localStorage`).
 - **Responsivo.** Funciona no desktop e no celular, com direcional na tela em dispositivos de toque.
 
 ## Como funciona
@@ -73,7 +75,7 @@ A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a
 
 ### Pausa e reinício
 
-A pausa congela o `AudioContext` inteiro. Ao continuar, a música volta no mesmo compasso, sem notas duplicadas. Cada partida cria seu próprio grupo de nós de áudio. Ao reiniciar, o grupo anterior faz um fade-out curto e é desconectado, e as filas e as notas gravadas são zeradas.
+A pausa congela o `AudioContext` inteiro. Ao continuar, a música volta no mesmo compasso, sem notas duplicadas, e a cobrinha espera a contagem 3-2-1. A contagem segue o relógio do áudio, então cada número cai em cima de uma batida. Cada partida cria seu próprio grupo de nós de áudio. Ao reiniciar, o grupo anterior faz um fade-out curto e é desconectado, e as filas e as notas gravadas são zeradas.
 
 ### Desenho
 
@@ -100,6 +102,7 @@ Os valores principais ficam no topo do script em `index.html`:
 - `DIFFS`: velocidade inicial, velocidade mínima, aceleração e multiplicador de pontos de cada dificuldade.
 - `BOARDS`: tamanho do mapa de cada dificuldade.
 - `SPEEDS`: multiplicadores do seletor de velocidade.
+- `COMBO_MS`: tempo para pegar a próxima comida sem perder o combo.
 - `LATE_TURN`, `EARLY_TURN`, `MAX_STRETCH` e `TURN_SMOOTH_MS`: resposta e suavidade das curvas.
 - `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
 - `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
