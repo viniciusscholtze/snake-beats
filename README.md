@@ -23,7 +23,7 @@ Pegue as comidas, cresça e evite as paredes e o próprio corpo. Comidas pegas e
 
 ## Recursos
 
-- **Música sincronizada ao BPM.** Um agendador com antecedência coloca cada nota no relógio do áudio, não em timers do navegador. As coletas esperam a próxima semicolcheia, e as camadas novas entram no início do compasso seguinte.
+- **Música sincronizada ao BPM.** Um agendador com antecedência coloca cada nota no relógio do áudio, não em timers do navegador. As coletas esperam a próxima colcheia (no beat ou no contratempo), e as camadas novas entram no início do compasso seguinte.
 - **Faixa que evolui.** Começa com kick, baixo e as suas notas, e ganha camadas conforme as comidas:
 
   | Comidas | Camadas |
@@ -36,7 +36,7 @@ Pegue as comidas, cresça e evite as paredes e o próprio corpo. Comidas pegas e
   | 35 | Drive (rolos de caixa e hats dobrados) |
 
   Esses números podem ser mudados no menu, em "Progressão musical". Depois da última camada, o arpejo e o baixo continuam variando a cada 10 comidas. Qualquer camada ativa pode ser silenciada ou trazida de volta durante a partida, tocando no nome dela.
-- **Suas notas.** Cada comida grava uma nota no passo em que foi pega. Ela se repete a cada compasso dentro do acorde atual (Am–F–C–G), e o sequenciador guarda as 8 mais recentes.
+- **Suas notas.** Cada comida toca uma nota suave do acorde atual (Am–F–C–G), que nunca se choca com a melodia, e a grava no sequenciador. Ela se repete a cada compasso, e uma comida nova no mesmo tempo substitui a anterior (até 8 notas).
 - **Dificuldades com mapa próprio:**
 
   | Dificuldade | Mapa | Passo inicial | Passo mínimo |
@@ -60,7 +60,7 @@ O motor musical (`M`) roda um agendador a cada 25 ms que programa as notas dos p
 
 ### Coletas no tempo
 
-Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o próximo passo livre do grid, uma por passo, e toca exatamente uma vez. Se várias comidas forem pegas quase juntas, elas viram semicolcheias seguidas, sem descartar nenhuma.
+Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o próxima colcheia livre do grid, uma por colcheia, e toca exatamente uma vez. Se várias comidas forem pegas quase juntas, elas viram colcheias seguidas, sem descartar nenhuma.
 
 ### Movimento da cobrinha
 
@@ -78,7 +78,8 @@ Todos os instrumentos são feitos com osciladores, ruído branco e filtros:
 - **Baixo:** dente de serra com sub-grave e filtro ressonante.
 - **Hats, clap e caixa:** ruído filtrado.
 - **Pad e melodia:** dentes de serra levemente desafinados.
-- **Arpejo e suas notas:** plucks curtos.
+- **Arpejo:** plucks curtos.
+- **Coletas e suas notas:** marimba suave (senoides na fundamental e na oitava), com eco em colcheias nas coletas.
 
 O baixo, o pad e o arpejo "respiram" junto com o kick (sidechain). Há delay e reverb gerado no próprio código, e um compressor no final evita distorção.
 
