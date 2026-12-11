@@ -225,18 +225,21 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
   .mod-item{padding:9px 12px}
   .mod-item p{font-size:12px;line-height:1.35}
 }
-/* modificações em duas colunas quando a altura é pouca */
-@container tela (max-height:620px) and (min-width:380px){
+/* modificações em duas colunas quando há largura */
+@container tela (min-width:400px){
   .mods{display:grid;grid-template-columns:1fr 1fr}
   .mod-item{align-content:start}
+  /* os botões ocupam a casa que sobra ao lado da última opção */
+  .mods-btns{grid-template-columns:1fr;align-content:end;gap:8px}
 }
 @container tela (max-height:440px){
   .overlay .inner{gap:7px}
   #menu .logo{font-size:min(34px,9cqw)}
-  #menu .tag,#mods .tag{display:none}
+  #menu .tag,#mods .tag,#mods .ov-title{display:none}
   .mods{gap:6px}
   .mod-item{padding:6px 12px;gap:2px 12px}
-  .mod-item p{line-height:1.25}
+  .mod-item p{line-height:1.25;font-size:11.5px}
+  .mod-item b{font-size:14px}
   .ov-title{font-size:26px}
   .btn.primary,.btn{padding-block:9px}
   .settings{padding:8px 12px;gap:3px 12px}
@@ -357,10 +360,11 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
           <div class="inner">
             <h2 class="ov-title">MODIFICAÇÕES</h2>
             <p class="tag">Mudam as regras do jogo. Partidas com modificações têm recordes separados.</p>
-            <div class="mods" id="modList"></div>
-            <div class="btn-row">
-              <button class="btn" id="btnModsOff">Desligar todas</button>
-              <button class="btn" id="btnModsBack">Voltar</button>
+            <div class="mods" id="modList">
+              <div class="btn-row mods-btns">
+                <button class="btn" id="btnModsOff">Desligar todas</button>
+                <button class="btn" id="btnModsBack">Voltar</button>
+              </div>
             </div>
           </div>
         </section>
@@ -532,7 +536,8 @@ const MODS = [
   { id:'wrap', name:'Sem paredes', desc:'A cobrinha sai por um lado e entra pelo outro. Só o próprio corpo derruba.' },
   { id:'special', name:'Comidas especiais', desc:`Surge uma comida extra, por pouco tempo.<br>${SHAPE_SVG.gold}Vale ${GOLD_MULT} vezes os pontos.<br>${SHAPE_SVG.slow}Câmera lenta por ${SLOW_MS / 1000} segundos.<br>${SHAPE_SVG.double}Pontos em dobro por ${DOUBLE_MS / 1000} segundos.` },
   { id:'beat', name:'Bônus de ritmo', desc:'Pegue a comida quando o anel se fechar, na batida: 1,5 vez os pontos. Em cheio, o dobro.' },
-  { id:'blocks', name:'Obstáculos', desc:`A cada ${BLOCK_EVERY} comidas surge um bloco. O lugar pisca em vermelho antes. Bater nele acaba a partida.` },
+  { id:'blocks', name:'Obstáculos', desc:`A cada ${BLOCK_EVERY} comidas surge um bloco. O lugar pisca em vermelho antes. Bater nele acaba a partida.`, excludes:['relax'] },
+  { id:'relax', name:'Relaxar', desc:'Sem derrota: a cobrinha atravessa o corpo e as bordas, sem acelerar. Sem recorde e sem obstáculos.', excludes:['blocks'] },
 ];
 // rgb = cor; ttl = folga de tempo em relação ao caminho até a comida; chance = peso no sorteio
 const SPECIALS = {
@@ -607,6 +612,10 @@ function saveBests(b){ try { localStorage.setItem('snakebeats.bests', JSON.strin
 const settings = loadSettings();
 const modOn = id => settings.mods[id];
 const activeMods = () => MODS.filter(m => modOn(m.id));
+// no Relaxar a cobrinha para de crescer neste tamanho, para o mapa não ficar coberto
+const RELAX_MAX = 0.25;
+const atMaxLength = () => modOn('relax') && G.snake.length >= Math.floor(COLS * ROWS * RELAX_MAX);
+const noWalls = () => modOn('wrap') || modOn('relax');
 const threshold = L => L.tier < 0 ? 0 : settings.tiers[L.tier];
 
 /* ================= AUDIO CORE ================= */
@@ -1153,7 +1162,7 @@ function spawnBonus(){
 const slowOn = () => G.clockMs < G.slowUntil;
 const doubleOn = () => G.clockMs < G.doubleUntil;
 // velocidade do jogo: só depende das comidas, do perfil escolhido e da câmera lenta
-function refreshSpeed(){ G.moveMs = Math.round(moveMsFor(G.speed, G.foods) * (slowOn() ? SLOW_FACTOR : 1)); }
+function refreshSpeed(){ G.moveMs = Math.round(moveMsFor(G.speed, modOn('relax') ? 0 : G.foods) * (slowOn() ? SLOW_FACTOR : 1)); }
 function tickSpecials(){
   if (G.bonus && G.clockMs >= G.bonus.until) G.bonus = null;
   refreshSpeed();
@@ -1181,7 +1190,7 @@ const blocked = p => G.blocks.some(b => b.solid && same(b, p));
 // casa vizinha na direção d, ou null se bater na parede
 function cellAhead(p, d){
   const x = p.x + d.x, y = p.y + d.y;
-  if (modOn('wrap')) return { x:(x + COLS) % COLS, y:(y + ROWS) % ROWS };
+  if (noWalls()) return { x:(x + COLS) % COLS, y:(y + ROWS) % ROWS };
   return x < 0 || y < 0 || x >= COLS || y >= ROWS ? null : { x, y };
 }
 // distância curta entre casas vizinhas, mesmo quando a cobrinha atravessa a borda
@@ -1226,14 +1235,14 @@ function advanceTurn(){
 function turnNow(d){
   if (!G.redo || G.acc / G.stepMs > LATE_TURN) return false;
   const nh = cellAhead(G.prevHead, d);
-  if (!nh || blocked(nh) || G.snake.some((p, i) => i > 0 && same(p, nh))) return false;
+  if (!nh || blocked(nh) || !modOn('relax') && G.snake.some((p, i) => i > 0 && same(p, nh))) return false;
   const eating = same(nh, G.food) || same(nh, G.bonus);
   if (eating && same(nh, G.redo.tail)) return false;
   G.alpha = G.acc / G.stepMs;
   G.bend = { x:(G.dir.x - d.x) * G.alpha, y:(G.dir.y - d.y) * G.alpha };
   G.dir = d; G.snake[0] = nh;
   const tail = G.redo.tail; G.redo = null;
-  if (eating) { G.snake.push(tail); G.grew = true; eat(nh); }
+  if (eating) { if (!atMaxLength()) { G.snake.push(tail); G.grew = true; } eat(nh); }
   return true;
 }
 
@@ -1251,11 +1260,13 @@ function step(){
   const eating = same(nh, G.food) || same(nh, G.bonus);
   // a cauda sai da casa neste passo, a menos que a cobra esteja crescendo
   const n = eating ? G.snake.length : G.snake.length - 1;
-  for (let i = 0; i < n; i++) if (G.snake[i].x === nh.x && G.snake[i].y === nh.y) return die();
+  if (!modOn('relax')) for (let i = 0; i < n; i++) if (G.snake[i].x === nh.x && G.snake[i].y === nh.y) return die();
   G.prevHead = { ...head };
   G.prevTail = { ...G.snake[G.snake.length - 1] };
+  const full = eating && atMaxLength();
   G.snake.unshift(nh);
-  if (eating) { G.grew = true; eat(nh); } else {
+  if (full) { G.snake.pop(); G.grew = false; }
+  if (eating) { if (!full) G.grew = true; eat(nh); } else {
     const tail = G.snake.pop(); G.grew = false;
     if (G.dir === before) G.redo = { tail }; // só um movimento reto pode ser refeito (evita meia-volta)
   }
@@ -1308,14 +1319,14 @@ function die(){
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); }
   G.maxLayers = M.active.size;
   M.end();
-  const prevBest = best(), isBest = G.score > prevBest;
+  const prevBest = best(), isBest = !modOn('relax') && G.score > prevBest;
   if (isBest) { G.bests[recordKey()] = G.score; saveBests(G.bests); }
   $('overTitle').textContent = G.won ? 'TABULEIRO CHEIO' : 'FIM DA FAIXA';
   $('fScore').textContent = G.score; $('fFoods').textContent = G.foods; $('fLayers').textContent = G.maxLayers + '/' + LAYERS.length;
   const secs = Math.floor(G.clockMs / 1000);
   $('fTime').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   $('fCombo').textContent = G.maxCombo;
-  $('fBest').textContent = best(); $('fBestLabel').textContent = activeMods().length ? 'Recorde c/ mods' : 'Recorde ' + diff().name;
+  $('fBest').textContent = modOn('relax') ? '—' : best(); $('fBestLabel').textContent = activeMods().length ? 'Recorde c/ mods' : 'Recorde ' + diff().name;
   $('newBest').hidden = !isBest;
   $('overMsg').textContent = G.won ? 'Você preencheu tudo. A faixa está completa.'
     : G.foods === 0 ? 'Pegue a primeira comida para gravar sua primeira nota.'
@@ -1453,7 +1464,7 @@ function snakePath(){
 }
 // deslocamentos (em casas) em que o caminho aparece no tabuleiro
 function wrapShifts(pts){
-  if (!modOn('wrap')) return [[0, 0]];
+  if (!noWalls()) return [[0, 0]];
   const range = (vals, n) => {
     const lo = Math.min(...vals), hi = Math.max(...vals), out = [];
     for (let k = Math.ceil((-1 - hi) / n); k <= Math.floor((n - lo) / n); k++) out.push(k * n);
@@ -1748,8 +1759,8 @@ function updateHud(force){
     recordKey(), settings.speed, settings.tempoRamp, settings.bpm, G.moveMs].join('|');
   if (!force && key === hudKey) return;
   hudKey = key;
-  $('sScore').textContent = G.score; $('sFoods').textContent = G.foods; $('sBest').textContent = best();
-  $('menuBest').textContent = best(); $('menuBestDiff').textContent = recordName();
+  $('sScore').textContent = G.score; $('sFoods').textContent = G.foods; $('sBest').textContent = modOn('relax') ? '—' : best();
+  $('menuBest').textContent = modOn('relax') ? '—' : best(); $('menuBestDiff').textContent = modOn('relax') ? 'Relaxar' : recordName();
   // música
   $('sBpm').textContent = M.running || G.state === 'over' ? M.bpm : settings.bpm;
   $('sRamp').textContent = settings.tempoRamp ? 'BPM sobe a cada 10 comidas' : 'BPM fixo';
@@ -1766,7 +1777,7 @@ function updateHud(force){
     + (modOn('beat') && G.foods && !inMenu ? `. Na batida: ${G.beatHits} de ${G.foods}` : '');
   $('btnMods').classList.toggle('has-mods', names.length > 0);
   $('btnMods').textContent = 'Modificações' + (names.length ? ` (${names.length})` : '');
-  wrap.classList.toggle('no-walls', modOn('wrap'));
+  wrap.classList.toggle('no-walls', noWalls());
   $('sLevel').textContent = !inMenu && slowOn() ? 'Câmera lenta' : ms <= prof.minMs ? 'Nível máx.' : 'Nível ' + (1 + Math.floor(frac * 9));
   $('sSpeedBar').style.width = (frac * 100) + '%';
   $('sMoveMs').textContent = ms;
@@ -1903,8 +1914,12 @@ MODS.forEach(m => {
   b.type = 'button'; b.className = 'mod-item'; b.id = 'mod-' + m.id;
   b.setAttribute('role', 'switch');
   b.innerHTML = `<b>${m.name}</b><span class="sw" aria-hidden="true"></span><p>${m.desc}</p>`;
-  b.addEventListener('click', () => { settings.mods[m.id] = !settings.mods[m.id]; saveMods(); });
-  $('modList').append(b);
+  b.addEventListener('click', () => {
+    settings.mods[m.id] = !settings.mods[m.id];
+    if (settings.mods[m.id]) (m.excludes || []).forEach(id => { settings.mods[id] = false; }); // opções que se contradizem
+    saveMods();
+  });
+  $('modList').insertBefore(b, $('modList').lastElementChild);
 });
 function saveMods(){ saveSettings(); syncControls(); updateHud(true); }
 $('btnResume').addEventListener('click', resumeGame);
