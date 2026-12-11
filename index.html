@@ -228,7 +228,10 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
 @container tela (max-height:440px){
   .overlay .inner{gap:7px}
   #menu .logo{font-size:min(34px,9cqw)}
-  #menu .tag{display:none}
+  #menu .tag,#mods .tag{display:none}
+  .mods{gap:6px}
+  .mod-item{padding:6px 12px;gap:2px 12px}
+  .mod-item p{line-height:1.25}
   .ov-title{font-size:26px}
   .btn.primary,.btn{padding-block:9px}
   .settings{padding:8px 12px;gap:3px 12px}
@@ -506,9 +509,16 @@ const SHAPE_SVG = {
   double: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l6 10H0z" fill="#9d6bff"/></svg>',
 };
 const SLOW_MS = 6000, SLOW_FACTOR = 1.5, DOUBLE_MS = 8000, GOLD_MULT = 3;
+// Bônus de ritmo: distância até a batida mais próxima, em fração da batida (0 = em cima, 0.5 = no meio)
+const BEAT_HITS = [
+  { max:0.1, mult:2,   label:'perfeito',  rgb:[63,240,255] },
+  { max:0.2, mult:1.5, label:'na batida', rgb:[255,198,92] },
+];
+const BEAT_OPEN = BEAT_HITS[BEAT_HITS.length - 1].max;
 const MODS = [
   { id:'wrap', name:'Sem paredes', desc:'A cobrinha sai por um lado e entra pelo outro. Só o próprio corpo derruba.' },
   { id:'special', name:'Comidas especiais', desc:`De vez em quando surge uma comida extra, que some depois de alguns segundos.<br>${SHAPE_SVG.gold}Dourada: vale ${GOLD_MULT} vezes os pontos e some mais rápido.<br>${SHAPE_SVG.slow}Azul: câmera lenta por ${SLOW_MS / 1000} segundos.<br>${SHAPE_SVG.double}Roxa: pontos em dobro por ${DOUBLE_MS / 1000} segundos.` },
+  { id:'beat', name:'Bônus de ritmo', desc:'Pegue a comida quando o anel em volta dela se fechar, junto com a batida. Na batida vale 1,5 vez os pontos; em cheio, o dobro.' },
 ];
 // rgb = cor; ttl = folga de tempo em relação ao caminho até a comida; chance = peso no sorteio
 const SPECIALS = {
@@ -904,6 +914,15 @@ const M = {
     }
   },
 
+  // posição dentro da batida que está sendo ouvida: 0 = na batida, 0.5 = no meio; null sem música rodando
+  beatPhase(){
+    if (!this.running || !A.ctx || !this.recent.length) return null;
+    const t = A.ctx.currentTime - (A.ctx.outputLatency || 0), sd = this.stepDur();
+    const r = this.recent.filter(e => e.t <= t).pop() || this.recent[0];
+    const beats = (r.step + (t - r.t) / sd) / 4;
+    return beats - Math.floor(beats);
+  },
+
   chordAt(step){ return PROG[Math.floor(step / 16) % 4]; },
 
   // nota da coleta: sempre do acorde que está tocando e nunca a um semitom da melodia
@@ -1048,7 +1067,7 @@ const G = {
   // stepMs = duração do movimento em andamento
   moveMs:170, stepMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
   redo:null, bend:null, // movimento atual ainda alterável e suavização visual da curva
-  particles:[], pulse:0, clapPulse:0, floats:[], bonus:null, nextBonus:0, slowUntil:0, doubleUntil:0, combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
+  particles:[], pulse:0, clapPulse:0, floats:[], bonus:null, nextBonus:0, slowUntil:0, doubleUntil:0, beatHits:0, combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
   musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
 };
 const diff = () => DIFFS[settings.difficulty];
@@ -1075,7 +1094,7 @@ function resetGame(){
   const y = Math.floor(ROWS / 2), x = Math.max(2, Math.floor(COLS / 3));
   G.snake = [{x,y},{x:x - 1,y},{x:x - 2,y}];
   G.dir = DIRS.right; G.queue = [];
-  G.foods = 0; G.score = 0; G.combo = 0; G.maxCombo = 0; G.floats = [];
+  G.foods = 0; G.score = 0; G.combo = 0; G.maxCombo = 0; G.beatHits = 0; G.floats = [];
   G.bonus = null; G.nextBonus = 3; G.slowUntil = G.doubleUntil = 0; G.lastEatAt = -1e9; G.clockMs = 0;
   G.speed = speedProfile();
   G.moveMs = G.stepMs = moveMsFor(G.speed, 0);
@@ -1211,6 +1230,12 @@ function step(){
 
 const foodPoints = combo => Math.round((10 + Math.min(combo, 10) * 2) * diff().scoreMult) * (doubleOn() ? 2 : 1);
 
+// acerto de ritmo da coleta feita agora, ou undefined se foi fora da batida
+function beatHit(){
+  const ph = modOn('beat') ? M.beatPhase() : null;
+  return ph === null ? undefined : BEAT_HITS.find(h => Math.min(ph, 1 - ph) <= h.max);
+}
+
 function eat(p){
   const kind = same(p, G.bonus) ? G.bonus.kind : null; // null = comida normal
   // combo medido no relógio do jogo (não conta o tempo em pausa)
@@ -1218,9 +1243,11 @@ function eat(p){
   G.maxCombo = Math.max(G.maxCombo, G.combo + 1); // comidas em sequência, contando a primeira
   G.lastEatAt = G.clockMs;
   G.foods++;
-  const gain = foodPoints(G.combo) * (kind === 'gold' ? GOLD_MULT : 1);
+  const hit = beatHit();
+  if (hit) G.beatHits++;
+  const gain = Math.round(foodPoints(G.combo) * (kind === 'gold' ? GOLD_MULT : 1) * (hit ? hit.mult : 1));
   G.score += gain;
-  G.floats.push({ x:p.x + 0.5, y:p.y + 0.5, life:1, text:'+' + gain, sub:G.combo ? 'combo ' + (G.combo + 1) : '' });
+  G.floats.push({ x:p.x + 0.5, y:p.y + 0.5, life:1, text:'+' + gain, sub:[G.combo ? 'combo ' + (G.combo + 1) : '', hit ? hit.label : ''].filter(Boolean).join(' · '), rgb:hit ? hit.rgb : [255,198,92] });
   if (kind === 'slow') { G.slowUntil = G.clockMs + SLOW_MS; toast('Câmera lenta'); }
   if (kind === 'double') { G.doubleUntil = G.clockMs + DOUBLE_MS; toast('Pontos em dobro'); }
   refreshSpeed();
@@ -1229,6 +1256,7 @@ function eat(p){
   M.setFoods(G.foods);
   M.onEat(G.combo, kind);
   burst(p.x, p.y, 22, kind ? SPECIALS[kind].rgb : [255,63,180]);
+  if (hit) burst(p.x, p.y, 14, hit.rgb);
   if (kind) G.bonus = null;
   else if (!spawnFood()) { G.won = true; die(); }
   else if (modOn('special') && --G.nextBonus <= 0 && !G.bonus) { spawnBonus(); G.nextBonus = 3 + Math.floor(Math.random() * 3); }
@@ -1261,6 +1289,7 @@ function die(){
     : isBest ? `Primeiro recorde no ${recordName()}. Agora tente passar dele.`
     : G.score === prevBest ? `Você empatou com o recorde do ${recordName()}.`
     : `${prevBest - G.score === 1 ? 'Faltou' : 'Faltaram'} ${pts(prevBest - G.score)} para o recorde do ${recordName()}.`;
+  if (modOn('beat') && G.foods) $('overMsg').textContent += ` Na batida: ${G.beatHits} de ${G.foods}.`;
   updateHud(true);
   const run = G.runId;
   setTimeout(() => { if (G.state === 'over' && G.runId === run) showOverlay('over'); }, 900);
@@ -1454,8 +1483,17 @@ function draw(now, dt){
     c.beginPath(); c.arc(fx, fy, r, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#ffd6ef';
     c.beginPath(); c.arc(fx - r * 0.25, fy - r * 0.25, r * 0.35, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = `rgba(255,63,180,${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
-    c.beginPath(); c.arc(fx, fy, r + cs * 0.25 * G.pulse + 2, 0, Math.PI * 2); c.stroke();
+    const ph = modOn('beat') && G.state === 'playing' ? M.beatPhase() : null;
+    if (ph === null) {
+      c.strokeStyle = `rgba(255,63,180,${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(fx, fy, r + cs * 0.25 * G.pulse + 2, 0, Math.PI * 2); c.stroke();
+    } else {
+      // anel do bônus de ritmo: fecha até a batida e acende enquanto o bônus está valendo
+      const open = Math.min(ph, 1 - ph) <= BEAT_OPEN, far = ph <= BEAT_OPEN ? 0 : (1 - ph) / (1 - BEAT_OPEN);
+      c.strokeStyle = open ? '#ffc65c' : `rgba(236,233,255,${0.2 + 0.45 * (1 - far)})`;
+      c.lineWidth = Math.max(1.5, cs * (open ? 0.13 : 0.07));
+      c.beginPath(); c.arc(fx, fy, cs * (0.5 + 1.1 * far), 0, Math.PI * 2); c.stroke();
+    }
     c.restore();
   }
 
@@ -1532,9 +1570,9 @@ function draw(now, dt){
     G.floats = G.floats.filter(f => {
       f.life -= dt * 1.1;
       if (f.life <= 0) return false;
-      const x = Math.min(W - 34, Math.max(34, f.x * cs)), y = Math.max(24, (f.y - 0.9) * cs - (1 - f.life) * 26);
+      const side = f.sub.length > 9 ? 64 : 34, x = Math.min(W - side, Math.max(side, f.x * cs)), y = Math.max(24, (f.y - 0.9) * cs - (1 - f.life) * 26);
       c.globalAlpha = Math.min(1, f.life * 2);
-      c.font = '700 17px "Chakra Petch", sans-serif'; c.lineWidth = 4; c.fillStyle = '#ffc65c';
+      c.font = '700 17px "Chakra Petch", sans-serif'; c.lineWidth = 4; c.fillStyle = `rgb(${f.rgb})`;
       c.strokeText(f.text, x, y); c.fillText(f.text, x, y);
       if (f.sub) { c.font = '600 11px "Chakra Petch", sans-serif'; c.lineWidth = 3; c.fillStyle = '#ece9ff'; c.strokeText(f.sub, x, y + 15); c.fillText(f.sub, x, y + 15); }
       return true;
@@ -1664,7 +1702,8 @@ function updateHud(force){
   $('sDiff').textContent = diff().name + ' · ' + SPEEDS[settings.speed].name + ' · ' + COLS + '×' + ROWS;
   $('sSpeed').textContent = movesPerSec(ms);
   const names = activeMods().map(m => m.name);
-  $('modsOn').hidden = !names.length; $('modsOn').textContent = 'Modificações: ' + names.join(' · ');
+  $('modsOn').hidden = !names.length; $('modsOn').textContent = 'Modificações: ' + names.join(' · ')
+    + (modOn('beat') && G.foods && !inMenu ? `. Na batida: ${G.beatHits} de ${G.foods}` : '');
   $('btnMods').classList.toggle('has-mods', names.length > 0);
   $('btnMods').textContent = 'Modificações' + (names.length ? ` (${names.length})` : '');
   wrap.classList.toggle('no-walls', modOn('wrap'));
