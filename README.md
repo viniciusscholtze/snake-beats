@@ -4,26 +4,31 @@
 
 Snake Beats é o clássico jogo da cobrinha com uma trilha eletrônica que você monta enquanto joga. Cada comida coletada dispara um beat no tempo da música e grava uma nota num sequenciador de 16 passos. Conforme a pontuação sobe, novas camadas entram na faixa: hi-hats, percussão, synth pad, clap, arpejo, melodia e efeitos.
 
-Tudo roda num único arquivo HTML, sem dependências nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
+Tudo roda num único arquivo HTML, sem bibliotecas nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
 
 ## Como jogar
 
 Acesse **https://viniciusscholtze.github.io/snake-beats/** e clique em **Jogar**. Não precisa baixar nada.
 
-Para jogar offline, baixe o repositório e abra `index.html` no navegador. O áudio só começa depois do clique em **Jogar**, porque os navegadores bloqueiam som automático.
+Para jogar offline, baixe o repositório e abra `index.html` no navegador.
+
+O áudio só começa depois do clique em **Jogar**, porque os navegadores bloqueiam som automático.
 
 | Ação | Teclado | Mouse ou toque |
 |---|---|---|
 | Mover | Setas ou WASD | Clicar ou tocar no lado para onde virar, deslizar no tabuleiro ou usar o direcional na tela |
 | Pausar / continuar | P, Esc ou Espaço | Botão Pausar |
-| Ligar / desligar música | M | Botão Música |
-| Iniciar / jogar de novo | Enter | Botão Jogar |
+| Ligar / desligar música | M | Botão Música, no menu ou no Mixer |
+| Iniciar / jogar de novo | Enter | Botão Jogar ou Jogar de novo |
 
-Pegue as comidas, cresça e evite as paredes e o próprio corpo. Comidas pegas em menos de 4 segundos uma da outra contam como combo e valem mais pontos.
+Pegue as comidas, cresça e evite as paredes e o próprio corpo. O jogo pausa sozinho se você trocar de aba.
+
+**Pontuação:** cada comida vale 10 pontos. Comidas pegas em menos de 4 segundos uma da outra formam um combo, que soma 2 pontos por comida seguida, até +20. O total é multiplicado pela dificuldade: Fácil ×1, Normal ×1,5 e Difícil ×2.
 
 ## Recursos
 
 - **Música sincronizada ao BPM.** Um agendador com antecedência coloca cada nota no relógio do áudio, não em timers do navegador. As coletas esperam a próxima colcheia (no beat ou no contratempo), e as camadas novas entram no início do compasso seguinte.
+- **Controle imediato.** A cobrinha vira no instante do comando, pelo teclado, mouse ou toque, sem esperar chegar na próxima célula.
 - **Faixa que evolui.** Começa com kick, baixo e as suas notas, e ganha camadas conforme as comidas:
 
   | Comidas | Camadas |
@@ -60,7 +65,7 @@ O motor musical (`M`) roda um agendador a cada 25 ms que programa as notas dos p
 
 ### Coletas no tempo
 
-Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o próxima colcheia livre do grid, uma por colcheia, e toca exatamente uma vez. Se várias comidas forem pegas quase juntas, elas viram colcheias seguidas, sem descartar nenhuma.
+Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para a próxima colcheia livre do grid, uma por colcheia, e toca exatamente uma vez. Se várias comidas forem pegas quase juntas, elas viram colcheias seguidas, sem descartar nenhuma.
 
 ### Movimento da cobrinha
 
@@ -70,6 +75,10 @@ A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a
 
 A pausa congela o `AudioContext` inteiro. Ao continuar, a música volta no mesmo compasso, sem notas duplicadas. Cada partida cria seu próprio grupo de nós de áudio. Ao reiniciar, o grupo anterior faz um fade-out curto e é desconectado, e as filas e as notas gravadas são zeradas.
 
+### Desenho
+
+O fundo, a grade e o brilho da comida são desenhados uma vez em imagens prontas e reaproveitados a cada quadro. O brilho da cobrinha usa traços translúcidos em vez de sombras do Canvas, para o jogo ficar leve também em placas de vídeo integradas.
+
 ### Síntese
 
 Todos os instrumentos são feitos com osciladores, ruído branco e filtros:
@@ -77,7 +86,8 @@ Todos os instrumentos são feitos com osciladores, ruído branco e filtros:
 - **Kick:** seno com queda de frequência.
 - **Baixo:** dente de serra com sub-grave e filtro ressonante.
 - **Hats, clap e caixa:** ruído filtrado.
-- **Pad e melodia:** dentes de serra levemente desafinados.
+- **Pad:** pares de dentes de serra levemente desafinados.
+- **Melodia:** dente de serra com onda quadrada e vibrato.
 - **Arpejo:** plucks curtos.
 - **Coletas e suas notas:** marimba suave (senoides na fundamental e na oitava), com eco em colcheias nas coletas.
 
@@ -90,9 +100,22 @@ Os valores principais ficam no topo do script em `index.html`:
 - `DIFFS`: velocidade inicial, velocidade mínima, aceleração e multiplicador de pontos de cada dificuldade.
 - `BOARDS`: tamanho do mapa de cada dificuldade.
 - `SPEEDS`: multiplicadores do seletor de velocidade.
+- `LATE_TURN`, `EARLY_TURN`, `MAX_STRETCH` e `TURN_SMOOTH_MS`: resposta e suavidade das curvas.
 - `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
 - `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
-- `DEFAULTS`: configurações iniciais, incluindo o BPM e os limites de cada camada.
+- `DEFAULTS`: configurações iniciais, incluindo o BPM e o número de comidas de cada camada.
+
+As constantes `EAT_GRID` e `EAT_CONTOUR`, junto do motor musical, definem em que tempo as coletas tocam e a ordem das notas no combo.
+
+## Arquivos
+
+| Arquivo | Função |
+|---|---|
+| `index.html` | O jogo completo |
+| `snake-beats.html` | Redireciona links antigos para `index.html` |
+| `.gitattributes` | Mantém o fim de linha igual em todos os sistemas |
+
+O site é publicado pelo GitHub Pages a partir da branch `main`. Cada envio para ela atualiza o jogo em um ou dois minutos.
 
 ## Tecnologia
 

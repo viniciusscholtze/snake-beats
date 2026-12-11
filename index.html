@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Snake Beats</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307061a'/%3E%3Cpath d='M7 23h10v-8h8' fill='none' stroke='%233ff0ff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='10' r='3' fill='%23ff3fb4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap">
@@ -253,7 +254,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
                 <p class="hint" style="text-align:left;margin-top:8px">Kick, baixo e suas notas tocam desde o início. As camadas entram sempre no começo do próximo compasso.</p>
               </details>
             </div>
-            <p class="hint">Recorde: <b id="menuBest">0</b> · Setas ou WASD para mover · P para pausar</p>
+            <p class="hint">Recorde: <b id="menuBest">0</b> · Setas, WASD, clique ou toque para virar · P para pausar</p>
           </div>
         </section>
 
@@ -335,7 +336,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
       <div class="mod">
         <h2>Suas notas <span>1 compasso · 16 passos</span></h2>
         <div class="seq" id="seq"></div>
-        <p class="seq-note">Cada comida grava uma nota no passo em que foi pega. Elas repetem a cada compasso.</p>
+        <p class="seq-note">Cada comida grava a nota que você ouviu ao pegá-la. Elas repetem a cada compasso.</p>
       </div>
 
       <div class="mod">

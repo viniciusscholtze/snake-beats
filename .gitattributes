@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Arquivos de texto sempre com fim de linha LF, no repositório e no computador
+* text=auto eol=lf
