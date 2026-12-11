@@ -12,9 +12,9 @@ Acesse **https://viniciusscholtze.github.io/snake-beats/** e clique em **Jogar**
 
 Para jogar offline, baixe o repositório e abra `index.html` no navegador. O áudio só começa depois do clique em **Jogar**, porque os navegadores bloqueiam som automático.
 
-| Ação | Teclado | Toque |
+| Ação | Teclado | Mouse ou toque |
 |---|---|---|
-| Mover | Setas ou WASD | Deslizar no tabuleiro ou direcional na tela |
+| Mover | Setas ou WASD | Clicar ou tocar no lado para onde virar, deslizar no tabuleiro ou usar o direcional na tela |
 | Pausar / continuar | P, Esc ou Espaço | Botão Pausar |
 | Ligar / desligar música | M | Botão Música |
 | Iniciar / jogar de novo | Enter | Botão Jogar |
@@ -64,7 +64,7 @@ Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o
 
 ### Movimento da cobrinha
 
-A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a posição desenhada entre uma célula e outra. As mudanças de direção vão para uma fila de até 2 curvas. Cada curva é comparada com a direção que estará valendo quando ela for aplicada, então meia-volta nunca é aceita.
+A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a posição desenhada entre uma célula e outra. Se a curva chega na primeira metade do movimento, ele é refeito na hora para a nova direção, sem mudar a velocidade. Depois disso, ela vai para uma fila de até 2 curvas e entra na próxima célula. Cada curva é comparada com a direção que estará valendo quando ela for aplicada, então meia-volta nunca é aceita.
 
 ### Pausa e reinício
 

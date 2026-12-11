@@ -25,7 +25,6 @@
   --f-display:"Tilt Neon","Trebuchet MS",sans-serif;
   --f-ui:"Chakra Petch","Segoe UI",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
-  --pulse:0;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -53,10 +52,12 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .board-col{display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0}
 .board-wrap{
   position:relative;aspect-ratio:1/1;width:min(100%, calc(100dvh - 96px));max-width:100%;min-width:0;
-  border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden;
-  box-shadow:0 0 calc(18px + 30px*var(--pulse)) rgba(63,240,255,calc(.10 + .25*var(--pulse))), inset 0 0 40px rgba(157,107,255,.10);
-  touch-action:none;
+  border-radius:10px;border:1px solid var(--line);background:var(--panel);
+  box-shadow:0 0 18px rgba(63,240,255,.10);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
 }
+.board-wrap #board,.board-wrap .overlay{border-radius:9px}
+.glow{position:absolute;inset:0;border-radius:9px;pointer-events:none;opacity:0;will-change:opacity;box-shadow:0 0 48px rgba(63,240,255,.35)}
 .board-wrap.shake{animation:shake .45s}
 @keyframes shake{20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(2px,-1px)}}
 #board{display:block;position:absolute;inset:0;width:100%;height:100%}
@@ -206,6 +207,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
   <main class="stage">
     <div class="board-col">
       <div class="board-wrap" id="boardWrap">
+        <div class="glow" id="glow"></div>
         <canvas id="board" aria-label="Tabuleiro do jogo"></canvas>
         <div class="toast" id="toast"></div>
 
@@ -390,6 +392,8 @@ const SPEEDS = {
   fast:   { name:'Rápida', factor:0.9 },
 };
 const MAX_QUEUED_TURNS = 2; // curvas antecipadas aceitas além do movimento atual
+const LATE_TURN = 0.5;      // até esta fração do movimento, a curva entra na hora, no movimento já em andamento
+const TURN_SMOOTH_MS = 45;  // tempo para a cabeça deslizar até a nova trajetória
 // Camadas musicais. tier -1 = desde o início; demais usam settings.tiers[tier] como limiar de comidas.
 const LAYERS = [
   { id:'kick',  name:'Kick',       tier:-1, vol:0.95 },
@@ -887,13 +891,14 @@ const M = {
 /* ================= GAME ================= */
 const $ = id => document.getElementById(id);
 const canvas = $('board'), g2 = canvas.getContext('2d');
-const wrap = $('boardWrap');
+const wrap = $('boardWrap'), glowEl = $('glow');
 const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
 
 const G = {
   state:'menu', snake:[], dir:DIRS.right, queue:[], food:null, foods:0, score:0, best:loadBest(),
   // velocidade do jogo (independente do BPM): moveMs = ms entre movimentos da cobrinha
   moveMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
+  redo:null, bend:null, // movimento atual ainda alterável e suavização visual da curva
   particles:[], pulse:0, clapPulse:0, combo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
   musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
 };
@@ -922,6 +927,7 @@ function resetGame(){
   G.speed = speedProfile();
   G.moveMs = moveMsFor(G.speed, 0); G.acc = 0; G.alpha = 0;
   G.prevHead = { ...G.snake[0] }; G.prevTail = { ...G.snake[G.snake.length - 1] }; G.grew = false;
+  G.redo = null; G.bend = null;
   G.particles = []; G.flash = 0; G.won = false; G.maxLayers = 0;
   G.musicBaseBpm = settings.bpm;
   G.runId++;
@@ -946,10 +952,30 @@ function setDir(name){
   if (!d) return;
   const last = G.queue.length ? G.queue[G.queue.length - 1] : G.dir;
   if ((d.x === -last.x && d.y === -last.y) || (d.x === last.x && d.y === last.y)) return;
+  if (!G.queue.length && turnNow(d)) return;
   if (G.queue.length < MAX_QUEUED_TURNS) G.queue.push(d);
 }
 
+// Resposta imediata: se o movimento atual mal começou, ele é refeito na nova direção em vez
+// de esperar a próxima casa. A velocidade não muda; se a casa nova não for livre, a curva vai para a fila.
+function turnNow(d){
+  if (!G.redo || G.acc / G.moveMs > LATE_TURN) return false;
+  const nh = { x:G.prevHead.x + d.x, y:G.prevHead.y + d.y };
+  if (nh.x < 0 || nh.y < 0 || nh.x >= COLS || nh.y >= ROWS) return false;
+  if (G.snake.some((p, i) => i > 0 && p.x === nh.x && p.y === nh.y)) return false;
+  const eating = !!G.food && nh.x === G.food.x && nh.y === G.food.y;
+  if (eating && nh.x === G.redo.tail.x && nh.y === G.redo.tail.y) return false;
+  G.alpha = G.acc / G.moveMs;
+  G.bend = { x:(G.dir.x - d.x) * G.alpha, y:(G.dir.y - d.y) * G.alpha };
+  G.dir = d; G.snake[0] = nh;
+  const tail = G.redo.tail; G.redo = null;
+  if (eating) { G.snake.push(tail); G.grew = true; eat(nh); }
+  return true;
+}
+
 function step(){
+  const before = G.dir;
+  G.redo = null;
   // aplica no máximo uma curva por movimento; descarta qualquer item inválido por segurança
   while (G.queue.length) {
     const d = G.queue.shift();
@@ -965,7 +991,10 @@ function step(){
   G.prevHead = { ...head };
   G.prevTail = { ...G.snake[G.snake.length - 1] };
   G.snake.unshift(nh);
-  if (eating) { G.grew = true; eat(nh); } else { G.snake.pop(); G.grew = false; }
+  if (eating) { G.grew = true; eat(nh); } else {
+    const tail = G.snake.pop(); G.grew = false;
+    if (G.dir === before) G.redo = { tail }; // só um movimento reto pode ser refeito (evita meia-volta)
+  }
 }
 
 function eat(p){
@@ -988,7 +1017,7 @@ function eat(p){
 function die(){
   G.state = 'over';
   G.deadAt = performance.now();
-  G.alpha = 1; G.flash = 1;
+  G.alpha = 1; G.flash = 1; G.bend = null;
   const h = G.snake[0];
   burst(h.x, h.y, 40, [255,77,109]);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); }
@@ -1084,7 +1113,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function snakePath(){
   const s = G.snake, a = G.alpha, pts = [];
   if (!s.length) return pts;
-  pts.push({ x:lerp(G.prevHead.x, s[0].x, a), y:lerp(G.prevHead.y, s[0].y, a) });
+  const b = G.bend || { x:0, y:0 };
+  pts.push({ x:lerp(G.prevHead.x, s[0].x, a) + b.x, y:lerp(G.prevHead.y, s[0].y, a) + b.y });
   for (let i = 1; i < s.length; i++) pts.push({ x:s[i].x, y:s[i].y });
   if (!G.grew && s.length > 1) {
     const tl = s[s.length - 1];
@@ -1323,10 +1353,14 @@ function frame(ts){
     G.acc += dt * 1000;
     while (G.acc >= G.moveMs && G.state === 'playing') { G.acc -= G.moveMs; step(); }
     if (G.state === 'playing') G.alpha = G.acc / G.moveMs;
+    if (G.bend) {
+      const k = Math.exp(-dt * 1000 / TURN_SMOOTH_MS * 2); G.bend.x *= k; G.bend.y *= k;
+      if (Math.abs(G.bend.x) + Math.abs(G.bend.y) < 0.01) G.bend = null;
+    }
   }
   drainEvents();
   G.pulse *= Math.exp(-dt * 7); G.clapPulse *= Math.exp(-dt * 9); G.flash *= Math.exp(-dt * 3);
-  wrap.style.setProperty('--pulse', G.pulse.toFixed(3));
+  glowEl.style.opacity = G.pulse.toFixed(2);
   draw(ts, dt);
   drawViz();
   if (M.running) { $('sBar').textContent = Math.max(0, Math.floor(audioStep / 16) + 1); updateSeq(false); }
@@ -1359,18 +1393,36 @@ window.addEventListener('keydown', e => {
   }
 });
 
-// toque: deslizar no tabuleiro + d-pad
-let touch0 = null;
-wrap.addEventListener('touchstart', e => { if (G.state === 'playing') { touch0 = { x:e.touches[0].clientX, y:e.touches[0].clientY }; } }, { passive:true });
-wrap.addEventListener('touchmove', e => {
-  if (!touch0 || G.state !== 'playing') return;
-  const t = e.touches[0], dx = t.clientX - touch0.x, dy = t.clientY - touch0.y;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) > 22) {
-    setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-    touch0 = { x:t.clientX, y:t.clientY };
-  }
-}, { passive:true });
-wrap.addEventListener('touchend', () => { touch0 = null; });
+// mouse: clicar no tabuleiro vira na hora para o lado do clique
+// toque: deslizar vira assim que o gesto é reconhecido; um toque simples vira para o lado tocado
+const SWIPE_PX = 12;
+let press = null;
+function turnToward(e){
+  const r = canvas.getBoundingClientRect(), cs = r.width / Math.max(COLS, ROWS), h = snakePath()[0];
+  const dx = e.clientX - r.left - (h.x + 0.5) * cs, dy = e.clientY - r.top - (h.y + 0.5) * cs;
+  const cur = G.queue.length ? G.queue[G.queue.length - 1] : G.dir;
+  // só existem curvas para os lados da direção atual
+  if (cur.x !== 0) setDir(dy > 0 ? 'down' : 'up'); else setDir(dx > 0 ? 'right' : 'left');
+}
+wrap.addEventListener('pointerdown', e => {
+  if (G.state !== 'playing' || !e.isPrimary || e.button !== 0) return;
+  if (e.pointerType === 'mouse') { turnToward(e); return; }
+  press = { id:e.pointerId, x:e.clientX, y:e.clientY, swiped:false };
+  try { wrap.setPointerCapture(e.pointerId); } catch(err) {}
+});
+wrap.addEventListener('pointermove', e => {
+  if (!press || e.pointerId !== press.id || G.state !== 'playing') return;
+  const dx = e.clientX - press.x, dy = e.clientY - press.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+  setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  press.x = e.clientX; press.y = e.clientY; press.swiped = true;
+});
+wrap.addEventListener('pointerup', e => {
+  if (!press || e.pointerId !== press.id) return;
+  const tap = !press.swiped; press = null;
+  if (tap && G.state === 'playing') turnToward(e);
+});
+wrap.addEventListener('pointercancel', () => { press = null; });
 document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setDir(b.dataset.dir); }));
 
 $('btnStart').addEventListener('click', startGame);
