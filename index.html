@@ -21,6 +21,7 @@
   --magenta:#ff3fb4;
   --violet:#9d6bff;
   --amber:#ffc65c;
+  --ice:#6fb7ff;
   --danger:#ff4d6d;
   --scrim:rgba(7,6,26,.86);
   --f-display:"Tilt Neon","Trebuchet MS",sans-serif;
@@ -90,6 +91,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .btn.primary{background:var(--cyan);color:#06121a;border-color:var(--cyan);font-size:18px;padding:15px 18px;box-shadow:0 0 22px rgba(63,240,255,.45)}
 .btn.primary:hover{box-shadow:0 0 32px rgba(63,240,255,.75)}
+.btn:disabled{opacity:.45;cursor:default}
 .btn.small{font-size:12px;padding:8px 10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
@@ -122,6 +124,26 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
 .combo-bar{position:absolute;left:0;right:0;top:0;height:5px;border-radius:9px 9px 0 0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
 .combo-bar.on{opacity:1}
 .combo-bar i{display:block;height:100%;background:var(--amber);transform-origin:left;will-change:transform}
+.fx-bars{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;border-radius:0 0 9px 9px;overflow:hidden;pointer-events:none}
+.fx-bars i{display:block;height:5px;transform-origin:left;will-change:transform}
+.fx-slow{background:var(--ice)} .fx-double{background:var(--violet)}
+.board-wrap.no-walls{border-style:dashed;border-color:var(--violet)}
+.start-row{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}
+.start-row .btn{padding-inline:8px}
+.btn.has-mods{border-color:var(--violet);box-shadow:0 0 14px rgba(157,107,255,.45)}
+.mods{display:flex;flex-direction:column;gap:10px}
+.mod-item{font:inherit;text-align:left;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;cursor:pointer}
+.mod-item:hover{border-color:var(--violet)}
+.mod-item:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.mod-item b{font-size:15px;font-weight:600}
+.mod-item p{grid-column:1/-1;margin:0;font-size:13px;line-height:1.45;color:var(--dim)}
+.mod-item .sw{width:40px;height:22px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);position:relative}
+.mod-item .sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--dim);transition:transform .15s}
+.mod-item[aria-checked=true]{border-color:var(--violet)}
+.mod-item[aria-checked=true] .sw{background:var(--violet);border-color:var(--violet)}
+.mod-item[aria-checked=true] .sw::after{transform:translateX(18px);background:#fff}
+.mod-item svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.mods-on{font-size:12px;color:var(--violet)}
 .combo-row{display:flex;justify-content:space-between;gap:8px;font-family:var(--f-mono);font-size:12px;color:var(--dim)}
 .combo-row.on{color:var(--amber)}
 .final{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -229,6 +251,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
         <div class="glow" id="glow"></div>
         <canvas id="board" aria-label="Tabuleiro do jogo"></canvas>
         <div class="combo-bar" id="comboBar"><i></i></div>
+        <div class="fx-bars"><i class="fx-slow" id="fxSlow" hidden></i><i class="fx-double" id="fxDouble" hidden></i></div>
         <div class="count" id="count" role="status" hidden><span></span></div>
         <div class="toast" id="toast"></div>
 
@@ -237,7 +260,10 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
           <div class="inner">
             <h1 class="logo"><span class="s">SNAKE</span><span class="b">BEATS</span></h1>
             <p class="tag">Cada comida vira uma batida. Sobreviva e monte a faixa.</p>
-            <button class="btn primary" id="btnStart">Jogar</button>
+            <div class="start-row">
+              <button class="btn primary" id="btnStart">Jogar</button>
+              <button class="btn" id="btnMods">Modificações</button>
+            </div>
             <div class="settings">
               <label for="musicToggleMenu">Música</label>
               <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
@@ -274,7 +300,20 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
                 <p class="hint" style="text-align:left;margin-top:8px">Kick, baixo e suas notas tocam desde o início. As camadas entram sempre no começo do próximo compasso.</p>
               </details>
             </div>
-            <p class="hint">Recorde no <span id="menuBestDiff">Normal</span>: <b id="menuBest">0</b> · Setas, WASD, clique ou toque para virar · P para pausar</p>
+            <p class="hint">Recorde <span id="menuBestDiff">Normal</span>: <b id="menuBest">0</b> · Setas, WASD, clique ou toque para virar · P para pausar</p>
+          </div>
+        </section>
+
+        <!-- MODIFICAÇÕES -->
+        <section class="overlay" id="mods" hidden>
+          <div class="inner">
+            <h2 class="ov-title">MODIFICAÇÕES</h2>
+            <p class="tag">Mudam as regras do jogo. Partidas com modificações têm recordes separados.</p>
+            <div class="mods" id="modList"></div>
+            <div class="btn-row">
+              <button class="btn" id="btnModsOff">Desligar todas</button>
+              <button class="btn" id="btnModsBack">Voltar</button>
+            </div>
           </div>
         </section>
 
@@ -329,6 +368,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
           <div class="stat"><b id="sBest">0</b><span>Recorde</span></div>
         </div>
         <div class="combo-row" id="comboRow"><span id="sCombo">Sem combo</span><span id="sComboBonus"></span></div>
+        <div class="mods-on" id="modsOn" hidden></div>
       </div>
 
       <div class="mod">
@@ -419,6 +459,23 @@ const SPEEDS = {
   fast:   { name:'Rápida', factor:0.9 },
 };
 const COMBO_MS = 4000;      // tempo para pegar a próxima comida sem perder o combo
+// Modificações: mudam as regras, começam desligadas e têm recordes próprios
+const SHAPE_SVG = {
+  gold:   '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l6 6-6 6-6-6z" fill="#ffc65c"/></svg>',
+  slow:   '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="#6fb7ff"/></svg>',
+  double: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l6 10H0z" fill="#9d6bff"/></svg>',
+};
+const SLOW_MS = 6000, SLOW_FACTOR = 1.5, DOUBLE_MS = 8000, GOLD_MULT = 3;
+const MODS = [
+  { id:'wrap', name:'Sem paredes', desc:'A cobrinha sai por um lado e entra pelo outro. Só o próprio corpo derruba.' },
+  { id:'special', name:'Comidas especiais', desc:`De vez em quando surge uma comida extra, que some depois de alguns segundos.<br>${SHAPE_SVG.gold}Dourada: vale ${GOLD_MULT} vezes os pontos e some mais rápido.<br>${SHAPE_SVG.slow}Azul: câmera lenta por ${SLOW_MS / 1000} segundos.<br>${SHAPE_SVG.double}Roxa: pontos em dobro por ${DOUBLE_MS / 1000} segundos.` },
+];
+// rgb = cor; ttl = folga de tempo em relação ao caminho até a comida; chance = peso no sorteio
+const SPECIALS = {
+  gold:   { rgb:[255,198,92],  ttl:1.6, chance:3 },
+  slow:   { rgb:[111,183,255], ttl:2.4, chance:2 },
+  double: { rgb:[157,107,255], ttl:2.4, chance:2 },
+};
 const MAX_QUEUED_TURNS = 2; // curvas antecipadas aceitas além do movimento atual
 // Curva imediata: no começo do movimento ele é refeito na nova direção; depois disso, o próximo é adiantado.
 const LATE_TURN = 0.5;      // até esta fração, refaz o movimento em andamento
@@ -440,7 +497,7 @@ const LAYERS = [
   { id:'drive', name:'Drive',      tier:4,  vol:0.30, verb:0.2 },
 ];
 const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
-const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35] };
+const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{} };
 
 // Lá menor: Am – F – C – G, um acorde por compasso
 const PROG = [
@@ -467,21 +524,25 @@ function loadSettings(){
   if (!Array.isArray(out.tiers) || out.tiers.length !== 5) out.tiers = DEFAULTS.tiers.slice();
   if (!DIFFS[out.difficulty]) out.difficulty = 'normal';
   if (!SPEEDS[out.speed]) out.speed = 'normal';
+  const on = out.mods || {}; out.mods = {};
+  MODS.forEach(m => { out.mods[m.id] = on[m.id] === true; });
   return out;
 }
 function saveSettings(){ try { localStorage.setItem('snakebeats.settings', JSON.stringify(settings)); } catch(e) {} }
-// um recorde por dificuldade; o recorde único das versões antigas passa a valer para o Normal
+// um recorde por dificuldade e combinação de modificações (ex.: "hard+wrap"); o recorde único das versões antigas passa a valer para o Normal
 function loadBests(){
   const out = { easy:0, normal:0, hard:0 };
   try {
     const saved = JSON.parse(localStorage.getItem('snakebeats.bests') || 'null');
-    if (saved) Object.keys(out).forEach(k => { out[k] = Math.max(0, Number(saved[k]) || 0); });
+    if (saved) Object.keys(saved).forEach(k => { out[k] = Math.max(0, Number(saved[k]) || 0); });
     else out.normal = Math.max(0, Number(localStorage.getItem('snakebeats.best')) || 0);
   } catch(e) {}
   return out;
 }
 function saveBests(b){ try { localStorage.setItem('snakebeats.bests', JSON.stringify(b)); } catch(e) {} }
 const settings = loadSettings();
+const modOn = id => settings.mods[id];
+const activeMods = () => MODS.filter(m => modOn(m.id));
 const threshold = L => L.tier < 0 ? 0 : settings.tiers[L.tier];
 
 /* ================= AUDIO CORE ================= */
@@ -899,9 +960,9 @@ const M = {
   // chamado na coleta: toca na próxima colcheia do grid
   // Cada coleta entra na fila e recebe o passo livre mais próximo que já foi agendado;
   // o que não couber agora é tocado por playStep(), um por colcheia, sem descartar nada.
-  onEat(combo){
+  onEat(combo, kind = null){
     if (!this.running || !A.ctx) return;
-    this.eatQueue.push({ id:++this.eatSeq, combo });
+    this.eatQueue.push({ id:++this.eatSeq, combo, kind });
     this.flushEats();
   },
 
@@ -918,7 +979,14 @@ const M = {
     this.lastEatT = t;
     this.eatsPlayed++;
     const deg = EAT_CONTOUR[ev.combo % EAT_CONTOUR.length];
-    I.mallet(t, this.eatNote(step, deg), 0.42, this.run.eatIn, this.eatDur(step));
+    const out = this.run.eatIn, dur = this.eatDur(step), note = this.eatNote(step, deg);
+    // especiais usam as mesmas notas do acorde: dourada = acorde, azul = grave, roxa = com a oitava acima
+    if (ev.kind === 'gold') [...new Set([0, 2, 4].map(d => this.eatNote(step, d)))].forEach(m => I.mallet(t, m, 0.28, out, dur));
+    else {
+      I.mallet(t, note, ev.kind ? 0.32 : 0.42, out, dur);
+      if (ev.kind === 'slow') I.mallet(t, note - 12, 0.36, out, dur);
+      if (ev.kind === 'double') I.mallet(t, note + 12, 0.2, out, dur);
+    }
     // grava a mesma nota na sequência do jogador (8 colcheias por compasso; a mais nova substitui)
     const s = step % 16;
     const i = this.slotOrder.indexOf(s); if (i >= 0) this.slotOrder.splice(i, 1);
@@ -940,11 +1008,13 @@ const G = {
   // stepMs = duração do movimento em andamento
   moveMs:170, stepMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
   redo:null, bend:null, // movimento atual ainda alterável e suavização visual da curva
-  particles:[], pulse:0, clapPulse:0, floats:[], combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
+  particles:[], pulse:0, clapPulse:0, floats:[], bonus:null, nextBonus:0, slowUntil:0, doubleUntil:0, combo:0, maxCombo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
   musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
 };
 const diff = () => DIFFS[settings.difficulty];
-const best = () => G.bests[settings.difficulty];
+const recordKey = () => [settings.difficulty, ...activeMods().map(m => m.id)].join('+');
+const recordName = () => diff().name + (activeMods().length ? ' com modificações' : '');
+const best = () => G.bests[recordKey()] || 0;
 
 // perfil de velocidade da partida = dificuldade × seletor de velocidade
 function speedProfile(){
@@ -965,7 +1035,8 @@ function resetGame(){
   const y = Math.floor(ROWS / 2), x = Math.max(2, Math.floor(COLS / 3));
   G.snake = [{x,y},{x:x - 1,y},{x:x - 2,y}];
   G.dir = DIRS.right; G.queue = [];
-  G.foods = 0; G.score = 0; G.combo = 0; G.maxCombo = 0; G.floats = []; G.lastEatAt = -1e9; G.clockMs = 0;
+  G.foods = 0; G.score = 0; G.combo = 0; G.maxCombo = 0; G.floats = [];
+  G.bonus = null; G.nextBonus = 3; G.slowUntil = G.doubleUntil = 0; G.lastEatAt = -1e9; G.clockMs = 0;
   G.speed = speedProfile();
   G.moveMs = G.stepMs = moveMsFor(G.speed, 0);
   G.acc = G.moveMs * EARLY_TURN; G.alpha = 0; // já aceita curva imediata no primeiro instante
@@ -977,15 +1048,54 @@ function resetGame(){
   spawnFood();
 }
 
-function spawnFood(){
-  const occ = new Set(G.snake.map(p => p.x + ',' + p.y));
-  const free = [];
+const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
+function freeCells(){
+  const occ = new Set([...G.snake, G.food, G.bonus].filter(Boolean).map(p => p.x + ',' + p.y)), free = [];
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!occ.has(x + ',' + y)) free.push({x,y});
-  if (!free.length) { G.food = null; return false; }
-  G.food = free[Math.floor(Math.random() * free.length)];
+  return free;
+}
+const pick = list => list[Math.floor(Math.random() * list.length)];
+function spawnFood(){
+  G.food = null;
+  let free = freeCells();
+  if (!free.length && G.bonus) { G.bonus = null; free = freeCells(); } // a comida normal tem prioridade
+  if (!free.length) return false;
+  G.food = pick(free);
   G.foodBorn = performance.now();
   return true;
 }
+
+/* ---------- comidas especiais ---------- */
+// aparece a cada 3 a 5 comidas normais; o prazo acompanha a distância e a velocidade, para ser justo em todo mapa
+function spawnBonus(){
+  const free = freeCells();
+  if (!free.length) return;
+  const kinds = Object.keys(SPECIALS).flatMap(k => Array(SPECIALS[k].chance).fill(k));
+  const kind = pick(kinds), cell = pick(free), h = G.snake[0];
+  const path = Math.abs(cell.x - h.x) + Math.abs(cell.y - h.y);
+  const ttl = 1500 + (path + 4) * G.moveMs * SPECIALS[kind].ttl;
+  G.bonus = { ...cell, kind, ttl, until:G.clockMs + ttl, born:performance.now() };
+}
+const slowOn = () => G.clockMs < G.slowUntil;
+const doubleOn = () => G.clockMs < G.doubleUntil;
+// velocidade do jogo: só depende das comidas, do perfil escolhido e da câmera lenta
+function refreshSpeed(){ G.moveMs = Math.round(moveMsFor(G.speed, G.foods) * (slowOn() ? SLOW_FACTOR : 1)); }
+function tickSpecials(){
+  if (G.bonus && G.clockMs >= G.bonus.until) G.bonus = null;
+  refreshSpeed();
+}
+
+/* ---------- mapa sem paredes ---------- */
+// casa vizinha na direção d, ou null se bater na parede
+function cellAhead(p, d){
+  const x = p.x + d.x, y = p.y + d.y;
+  if (modOn('wrap')) return { x:(x + COLS) % COLS, y:(y + ROWS) % ROWS };
+  return x < 0 || y < 0 || x >= COLS || y >= ROWS ? null : { x, y };
+}
+// distância curta entre casas vizinhas, mesmo quando a cobrinha atravessa a borda
+const near = (d, n) => d > n / 2 ? d - n : d < -n / 2 ? d + n : d;
+const gapX = (a, b) => near(a.x - b.x, COLS), gapY = (a, b) => near(a.y - b.y, ROWS);
+
 
 // Cada curva é validada contra a direção que estará valendo quando ela for aplicada
 // (a última da fila, ou a atual). Assim uma sequência rápida nunca gera meia-volta.
@@ -1012,7 +1122,7 @@ function advanceTurn(){
   if (G.state !== 'playing' || !G.queue.length || a < EARLY_TURN) return;
   const left = G.stepMs - G.acc, h = G.snake[0], b = G.bend || { x:0, y:0 };
   // distância entre onde a cabeça aparece agora e a casa de onde ela vai sair
-  const bend = { x:(G.prevHead.x - h.x) * (1 - a) + b.x, y:(G.prevHead.y - h.y) * (1 - a) + b.y };
+  const bend = { x:gapX(G.prevHead, h) * (1 - a) + b.x, y:gapY(G.prevHead, h) * (1 - a) + b.y };
   G.acc = 0; G.alpha = 0;
   step();
   if (G.state !== 'playing') return;
@@ -1023,11 +1133,10 @@ function advanceTurn(){
 // Refaz o movimento que acabou de começar na nova direção. Se a casa nova não for livre, a curva vai para a fila.
 function turnNow(d){
   if (!G.redo || G.acc / G.stepMs > LATE_TURN) return false;
-  const nh = { x:G.prevHead.x + d.x, y:G.prevHead.y + d.y };
-  if (nh.x < 0 || nh.y < 0 || nh.x >= COLS || nh.y >= ROWS) return false;
-  if (G.snake.some((p, i) => i > 0 && p.x === nh.x && p.y === nh.y)) return false;
-  const eating = !!G.food && nh.x === G.food.x && nh.y === G.food.y;
-  if (eating && nh.x === G.redo.tail.x && nh.y === G.redo.tail.y) return false;
+  const nh = cellAhead(G.prevHead, d);
+  if (!nh || G.snake.some((p, i) => i > 0 && same(p, nh))) return false;
+  const eating = same(nh, G.food) || same(nh, G.bonus);
+  if (eating && same(nh, G.redo.tail)) return false;
   G.alpha = G.acc / G.stepMs;
   G.bend = { x:(G.dir.x - d.x) * G.alpha, y:(G.dir.y - d.y) * G.alpha };
   G.dir = d; G.snake[0] = nh;
@@ -1045,9 +1154,9 @@ function step(){
     if (!(d.x === -G.dir.x && d.y === -G.dir.y)) { G.dir = d; break; }
   }
   const head = G.snake[0];
-  const nh = { x:head.x + G.dir.x, y:head.y + G.dir.y };
-  const eating = !!G.food && nh.x === G.food.x && nh.y === G.food.y;
-  if (nh.x < 0 || nh.y < 0 || nh.x >= COLS || nh.y >= ROWS) return die();
+  const nh = cellAhead(head, G.dir);
+  if (!nh) return die();
+  const eating = same(nh, G.food) || same(nh, G.bonus);
   // a cauda sai da casa neste passo, a menos que a cobra esteja crescendo
   const n = eating ? G.snake.length : G.snake.length - 1;
   for (let i = 0; i < n; i++) if (G.snake[i].x === nh.x && G.snake[i].y === nh.y) return die();
@@ -1060,25 +1169,29 @@ function step(){
   }
 }
 
-const foodPoints = combo => Math.round((10 + Math.min(combo, 10) * 2) * diff().scoreMult);
+const foodPoints = combo => Math.round((10 + Math.min(combo, 10) * 2) * diff().scoreMult) * (doubleOn() ? 2 : 1);
 
 function eat(p){
+  const kind = same(p, G.bonus) ? G.bonus.kind : null; // null = comida normal
   // combo medido no relógio do jogo (não conta o tempo em pausa)
   G.combo = (G.clockMs - G.lastEatAt < COMBO_MS) ? G.combo + 1 : 0;
   G.maxCombo = Math.max(G.maxCombo, G.combo + 1); // comidas em sequência, contando a primeira
   G.lastEatAt = G.clockMs;
   G.foods++;
-  const gain = foodPoints(G.combo);
+  const gain = foodPoints(G.combo) * (kind === 'gold' ? GOLD_MULT : 1);
   G.score += gain;
   G.floats.push({ x:p.x + 0.5, y:p.y + 0.5, life:1, text:'+' + gain, sub:G.combo ? 'combo ' + (G.combo + 1) : '' });
-  // velocidade do jogo: só depende das comidas e do perfil escolhido
-  G.moveMs = moveMsFor(G.speed, G.foods);
+  if (kind === 'slow') { G.slowUntil = G.clockMs + SLOW_MS; toast('Câmera lenta'); }
+  if (kind === 'double') { G.doubleUntil = G.clockMs + DOUBLE_MS; toast('Pontos em dobro'); }
+  refreshSpeed();
   // progressão musical: só mexe no BPM da música
   if (settings.tempoRamp) M.setBpm(G.musicBaseBpm + Math.min(16, Math.floor(G.foods / 10) * 2));
   M.setFoods(G.foods);
-  M.onEat(G.combo);
-  burst(p.x, p.y, 22, [255,63,180]);
-  if (!spawnFood()) { G.won = true; die(); }
+  M.onEat(G.combo, kind);
+  burst(p.x, p.y, 22, kind ? SPECIALS[kind].rgb : [255,63,180]);
+  if (kind) G.bonus = null;
+  else if (!spawnFood()) { G.won = true; die(); }
+  else if (modOn('special') && --G.nextBonus <= 0 && !G.bonus) { spawnBonus(); G.nextBonus = 3 + Math.floor(Math.random() * 3); }
   updateHud(true);
 }
 
@@ -1094,20 +1207,20 @@ function die(){
   G.maxLayers = M.active.size;
   M.end();
   const prevBest = best(), isBest = G.score > prevBest;
-  if (isBest) { G.bests[settings.difficulty] = G.score; saveBests(G.bests); }
+  if (isBest) { G.bests[recordKey()] = G.score; saveBests(G.bests); }
   $('overTitle').textContent = G.won ? 'TABULEIRO CHEIO' : 'FIM DA FAIXA';
   $('fScore').textContent = G.score; $('fFoods').textContent = G.foods; $('fLayers').textContent = G.maxLayers + '/' + LAYERS.length;
   const secs = Math.floor(G.clockMs / 1000);
   $('fTime').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   $('fCombo').textContent = G.maxCombo;
-  $('fBest').textContent = best(); $('fBestLabel').textContent = 'Recorde ' + diff().name;
+  $('fBest').textContent = best(); $('fBestLabel').textContent = activeMods().length ? 'Recorde c/ mods' : 'Recorde ' + diff().name;
   $('newBest').hidden = !isBest;
   $('overMsg').textContent = G.won ? 'Você preencheu tudo. A faixa está completa.'
     : G.foods === 0 ? 'Pegue a primeira comida para gravar sua primeira nota.'
     : isBest && prevBest > 0 ? `Você passou o recorde anterior por ${pts(G.score - prevBest)}.`
-    : isBest ? `Primeiro recorde no ${diff().name}. Agora tente passar dele.`
-    : G.score === prevBest ? `Você empatou com o recorde do ${diff().name}.`
-    : `${prevBest - G.score === 1 ? 'Faltou' : 'Faltaram'} ${pts(prevBest - G.score)} para o recorde do ${diff().name}.`;
+    : isBest ? `Primeiro recorde no ${recordName()}. Agora tente passar dele.`
+    : G.score === prevBest ? `Você empatou com o recorde do ${recordName()}.`
+    : `${prevBest - G.score === 1 ? 'Faltou' : 'Faltaram'} ${pts(prevBest - G.score)} para o recorde do ${recordName()}.`;
   updateHud(true);
   const run = G.runId;
   setTimeout(() => { if (G.state === 'over' && G.runId === run) showOverlay('over'); }, 900);
@@ -1115,12 +1228,12 @@ function die(){
 
 /* ---------- fluxo de telas ---------- */
 function showOverlay(id){
-  ['menu','pause','over'].forEach(o => $(o).hidden = o !== id);
-  wrap.classList.toggle('menu-open', id === 'menu');
-  const btn = { menu:'btnStart', pause:'btnResume', over:'btnRestartO' }[id];
+  ['menu','mods','pause','over'].forEach(o => $(o).hidden = o !== id);
+  wrap.classList.toggle('menu-open', id === 'menu' || id === 'mods');
+  const btn = { menu:'btnStart', mods:'btnModsBack', pause:'btnResume', over:'btnRestartO' }[id];
   if (btn) setTimeout(() => $(btn).focus({ preventScroll:true }), 30);
 }
-function hideOverlays(){ ['menu','pause','over'].forEach(o => $(o).hidden = true); wrap.classList.remove('menu-open'); }
+function hideOverlays(){ ['menu','mods','pause','over'].forEach(o => $(o).hidden = true); wrap.classList.remove('menu-open'); }
 
 // Contagem 3-2-1 em cima da batida. Segue o relógio da música, que pode demorar a engatar na
 // primeira partida; sem áudio (ou se ele não avançar em 1 s), segue o relógio da página.
@@ -1221,17 +1334,30 @@ resizeBoard();
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// Caminho contínuo a partir da cabeça. Sem paredes, ele pode passar da borda: o desenho repete o trecho do outro lado.
 function snakePath(){
   const s = G.snake, a = G.alpha, pts = [];
   if (!s.length) return pts;
   const b = G.bend || { x:0, y:0 };
-  pts.push({ x:lerp(G.prevHead.x, s[0].x, a) + b.x, y:lerp(G.prevHead.y, s[0].y, a) + b.y });
-  for (let i = 1; i < s.length; i++) pts.push({ x:s[i].x, y:s[i].y });
+  let x = s[0].x, y = s[0].y;
+  pts.push({ x:x + gapX(G.prevHead, s[0]) * (1 - a) + b.x, y:y + gapY(G.prevHead, s[0]) * (1 - a) + b.y });
+  for (let i = 1; i < s.length; i++) { x += gapX(s[i], s[i - 1]); y += gapY(s[i], s[i - 1]); pts.push({ x, y }); }
   if (!G.grew && s.length > 1) {
     const tl = s[s.length - 1];
-    pts.push({ x:lerp(G.prevTail.x, tl.x, a), y:lerp(G.prevTail.y, tl.y, a) });
+    pts.push({ x:x + gapX(G.prevTail, tl) * (1 - a), y:y + gapY(G.prevTail, tl) * (1 - a) });
   }
   return pts;
+}
+// deslocamentos (em casas) em que o caminho aparece no tabuleiro
+function wrapShifts(pts){
+  if (!modOn('wrap')) return [[0, 0]];
+  const range = (vals, n) => {
+    const lo = Math.min(...vals), hi = Math.max(...vals), out = [];
+    for (let k = Math.ceil((-1 - hi) / n); k <= Math.floor((n - lo) / n); k++) out.push(k * n);
+    return out;
+  };
+  const xs = range(pts.map(p => p.x), COLS), ys = range(pts.map(p => p.y), ROWS);
+  return xs.flatMap(x => ys.map(y => [x, y]));
 }
 
 // Camadas prontas do tabuleiro: refeitas só quando muda o tamanho da tela ou do mapa.
@@ -1241,6 +1367,11 @@ function boardLayers(){
   const px = canvas.width, key = px + '|' + COLS + '|' + ROWS;
   if (layers && layers.key === key) return layers;
   const make = (size, paint) => { const el = document.createElement('canvas'); el.width = el.height = size; paint(el.getContext('2d'), size); return el; };
+  const glow = rgb => make(128, (c, n) => {
+    const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    g.addColorStop(0, `rgba(${rgb},.75)`); g.addColorStop(0.4, `rgba(${rgb},.28)`); g.addColorStop(1, `rgba(${rgb},0)`);
+    c.fillStyle = g; c.fillRect(0, 0, n, n);
+  });
   const cs = px / Math.max(COLS, ROWS);
   layers = {
     key,
@@ -1255,11 +1386,8 @@ function boardLayers(){
       for (let i = 1; i < ROWS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(0, p); c.lineTo(n, p); }
       c.stroke();
     }),
-    glow: make(128, (c, n) => {
-      const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-      g.addColorStop(0, 'rgba(255,63,180,.75)'); g.addColorStop(0.4, 'rgba(255,63,180,.28)'); g.addColorStop(1, 'rgba(255,63,180,0)');
-      c.fillStyle = g; c.fillRect(0, 0, n, n);
-    }),
+    glow: glow([255,63,180]),
+    bonus: Object.fromEntries(Object.keys(SPECIALS).map(k => [k, glow(SPECIALS[k].rgb)])),
   };
   return layers;
 }
@@ -1291,6 +1419,24 @@ function draw(now, dt){
     c.restore();
   }
 
+  // comida especial: forma e cor próprias, com um anel que mostra o tempo restante
+  if (G.bonus) {
+    const b = G.bonus, born = Math.min(1, Math.max(0, (now - b.born) / 220)), left = Math.max(0, (b.until - G.clockMs) / b.ttl);
+    const x = (b.x + 0.5) * cs, y = (b.y + 0.5) * cs, r = cs * (0.34 + G.pulse * 0.06) * (0.4 + 0.6 * born), gr = cs * (1.05 + G.pulse * 0.4);
+    c.save();
+    c.drawImage(L.bonus[b.kind], x - gr, y - gr, gr * 2, gr * 2);
+    c.fillStyle = c.strokeStyle = `rgb(${SPECIALS[b.kind].rgb})`;
+    c.globalAlpha = left < 0.3 && Math.floor(G.clockMs / 130) % 2 ? 0.45 : 1; // pisca quando está acabando
+    c.beginPath();
+    if (b.kind === 'gold') { c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); }
+    else if (b.kind === 'double') { c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath(); }
+    else c.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+    c.fill();
+    c.lineWidth = Math.max(1.5, cs * 0.08);
+    c.beginPath(); c.arc(x, y, cs * 0.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); c.stroke();
+    c.restore();
+  }
+
   // cobra
   const pts = snakePath();
   if (pts.length) {
@@ -1301,7 +1447,8 @@ function draw(now, dt){
     const grad = c.createLinearGradient(hx, hy, tx, ty);
     if (dead) { grad.addColorStop(0, '#ff4d6d'); grad.addColorStop(1, '#7a1a3a'); }
     else { grad.addColorStop(0, '#3ff0ff'); grad.addColorStop(1, '#9d6bff'); }
-    c.save();
+    wrapShifts(pts).forEach(([ox, oy]) => {
+    c.save(); c.translate(ox * cs, oy * cs);
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(hx, hy);
     for (let i = 1; i < pts.length; i++) { const [x, y] = P(pts[i]); c.lineTo(x, y); }
@@ -1324,6 +1471,7 @@ function draw(now, dt){
       c.fill();
     });
     c.restore();
+    });
   }
 
   // partículas
@@ -1439,10 +1587,17 @@ let hudKey = '';
 // barra do combo no topo do tabuleiro + linha no placar
 const comboBar = $('comboBar'), comboFill = comboBar.firstElementChild;
 let comboKey = '';
+const $fxSlow = $('fxSlow'), $fxDouble = $('fxDouble');
 function updateCombo(){
   const left = G.state === 'menu' || G.state === 'over' || !G.foods ? 0 : Math.max(0, 1 - (G.clockMs - G.lastEatAt) / COMBO_MS);
-  const key = left > 0 ? G.combo + '|' + G.foods : '';
+  const key = left > 0 ? G.combo + '|' + G.foods + '|' + doubleOn() : '';
   if (left > 0) comboFill.style.transform = `scaleX(${left.toFixed(3)})`;
+  // efeitos ativos na borda de baixo
+  [[$fxSlow, G.slowUntil, SLOW_MS], [$fxDouble, G.doubleUntil, DOUBLE_MS]].forEach(([el, until, total]) => {
+    const f = inMatch() || G.state === 'paused' ? (until - G.clockMs) / total : 0;
+    el.hidden = f <= 0;
+    if (f > 0) el.style.transform = `scaleX(${f.toFixed(3)})`;
+  });
   if (key === comboKey) return;
   comboKey = key;
   comboBar.classList.toggle('on', left > 0); $('comboRow').classList.toggle('on', left > 0);
@@ -1452,11 +1607,11 @@ function updateCombo(){
 
 function updateHud(force){
   const key = [G.state, G.score, G.foods, M.bpm, M.active.size, M.pending.size, M.muted.size, best(), G.combo,
-    settings.difficulty, settings.speed, settings.tempoRamp, settings.bpm, G.moveMs].join('|');
+    recordKey(), settings.speed, settings.tempoRamp, settings.bpm, G.moveMs].join('|');
   if (!force && key === hudKey) return;
   hudKey = key;
   $('sScore').textContent = G.score; $('sFoods').textContent = G.foods; $('sBest').textContent = best();
-  $('menuBest').textContent = best(); $('menuBestDiff').textContent = diff().name;
+  $('menuBest').textContent = best(); $('menuBestDiff').textContent = recordName();
   // música
   $('sBpm').textContent = M.running || G.state === 'over' ? M.bpm : settings.bpm;
   $('sRamp').textContent = settings.tempoRamp ? 'BPM sobe a cada 10 comidas' : 'BPM fixo';
@@ -1468,7 +1623,12 @@ function updateHud(force){
   const frac = Math.min(1, Math.max(0, (prof.startMs - ms) / span));
   $('sDiff').textContent = diff().name + ' · ' + SPEEDS[settings.speed].name + ' · ' + COLS + '×' + ROWS;
   $('sSpeed').textContent = movesPerSec(ms);
-  $('sLevel').textContent = ms <= prof.minMs ? 'Nível máx.' : 'Nível ' + (1 + Math.floor(frac * 9));
+  const names = activeMods().map(m => m.name);
+  $('modsOn').hidden = !names.length; $('modsOn').textContent = 'Modificações: ' + names.join(' · ');
+  $('btnMods').classList.toggle('has-mods', names.length > 0);
+  $('btnMods').textContent = 'Modificações' + (names.length ? ` (${names.length})` : '');
+  wrap.classList.toggle('no-walls', modOn('wrap'));
+  $('sLevel').textContent = !inMenu && slowOn() ? 'Câmera lenta' : ms <= prof.minMs ? 'Nível máx.' : 'Nível ' + (1 + Math.floor(frac * 9));
   $('sSpeedBar').style.width = (frac * 100) + '%';
   $('sMoveMs').textContent = ms;
   $('sMaxSpeed').textContent = movesPerSec(prof.minMs);
@@ -1515,6 +1675,7 @@ function frame(ts){
   // movimento por intervalo fixo (G.moveMs); o quadro só interpola a posição desenhada
   if (G.state === 'playing') {
     G.clockMs += dt * 1000;
+    if (modOn('special')) tickSpecials();
     G.acc += dt * 1000;
     while (G.acc >= G.stepMs && G.state === 'playing') { G.acc -= G.stepMs; step(); }
     advanceTurn();
@@ -1552,6 +1713,7 @@ window.addEventListener('keydown', e => {
   } else if (G.state === 'paused') {
     if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); resumeGame(); return; }
   }
+  if (e.code === 'Escape' && !$('mods').hidden) { e.preventDefault(); showOverlay('menu'); return; }
   if (e.code === 'KeyM' && tag !== 'INPUT') { setMusicOn(!settings.musicOn); return; }
   if ((e.code === 'Enter' || e.code === 'Space') && !onControl) {
     e.preventDefault();
@@ -1593,6 +1755,18 @@ wrap.addEventListener('pointercancel', () => { press = null; });
 document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setDir(b.dataset.dir); }));
 
 $('btnStart').addEventListener('click', startGame);
+$('btnMods').addEventListener('click', () => showOverlay('mods'));
+$('btnModsBack').addEventListener('click', () => showOverlay('menu'));
+$('btnModsOff').addEventListener('click', () => { MODS.forEach(m => { settings.mods[m.id] = false; }); saveMods(); });
+MODS.forEach(m => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'mod-item'; b.id = 'mod-' + m.id;
+  b.setAttribute('role', 'switch');
+  b.innerHTML = `<b>${m.name}</b><span class="sw" aria-hidden="true"></span><p>${m.desc}</p>`;
+  b.addEventListener('click', () => { settings.mods[m.id] = !settings.mods[m.id]; saveMods(); });
+  $('modList').append(b);
+});
+function saveMods(){ saveSettings(); syncControls(); updateHud(true); }
 $('btnResume').addEventListener('click', resumeGame);
 $('btnRestartP').addEventListener('click', restartGame);
 $('btnMenuP').addEventListener('click', toMenu);
@@ -1618,6 +1792,8 @@ function syncControls(){
   document.querySelectorAll('input[name=diff]').forEach(r => r.checked = r.value === settings.difficulty);
   document.querySelectorAll('input[name=speed]').forEach(r => r.checked = r.value === settings.speed);
   $('tempoRamp').checked = settings.tempoRamp;
+  MODS.forEach(m => $('mod-' + m.id).setAttribute('aria-checked', modOn(m.id) ? 'true' : 'false'));
+  $('btnModsOff').disabled = !activeMods().length;
 }
 function setMusicOn(on){ settings.musicOn = on; A.applyVolumes(); saveSettings(); syncControls(); }
 

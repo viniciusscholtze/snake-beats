@@ -27,6 +27,21 @@ Pegue as comidas, cresça e evite as paredes e o próprio corpo. A partida come�
 
 Cada dificuldade tem o próprio recorde. No fim da partida aparecem pontos, comidas, camadas, tempo, maior combo e quanto faltou para o recorde.
 
+## Modificações
+
+O botão **Modificações**, no menu, abre opções que mudam as regras. Elas começam desligadas, podem ser combinadas e ficam salvas no navegador. Cada combinação tem recordes separados, então nenhuma interfere no recorde do jogo normal.
+
+- **Sem paredes:** a cobrinha sai por um lado e entra pelo outro. Só o próprio corpo derruba.
+- **Comidas especiais:** a cada 3 a 5 comidas surge uma comida extra, que some depois de alguns segundos. O anel em volta dela mostra o tempo restante.
+
+  | Comida | Efeito |
+  |---|---|
+  | Dourada (losango) | Vale 3 vezes os pontos e some mais rápido |
+  | Azul (quadrado) | Câmera lenta por 6 segundos, sem mudar a música |
+  | Roxa (triângulo) | Pontos em dobro por 8 segundos |
+
+  As barras na borda de baixo do tabuleiro mostram quanto falta para cada efeito acabar.
+
 ## Recursos
 
 - **Música sincronizada ao BPM.** Um agendador com antecedência coloca cada nota no relógio do áudio, não em timers do navegador. As coletas esperam a próxima colcheia (no beat ou no contratempo), e as camadas novas entram no início do compasso seguinte.
@@ -104,6 +119,8 @@ Os valores principais ficam no topo do script em `index.html`:
 - `SPEEDS`: multiplicadores do seletor de velocidade.
 - `COMBO_MS`: tempo para pegar a próxima comida sem perder o combo.
 - `LATE_TURN`, `EARLY_TURN`, `MAX_STRETCH` e `TURN_SMOOTH_MS`: resposta e suavidade das curvas.
+- `MODS` e `SPECIALS`: lista de modificações e as comidas especiais, com cor, prazo e chance de cada uma.
+- `SLOW_MS`, `SLOW_FACTOR`, `DOUBLE_MS` e `GOLD_MULT`: duração e força dos efeitos.
 - `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
 - `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
 - `DEFAULTS`: configurações iniciais, incluindo o BPM e o número de comidas de cada camada.
