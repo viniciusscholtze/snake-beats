@@ -392,8 +392,11 @@ const SPEEDS = {
   fast:   { name:'Rápida', factor:0.9 },
 };
 const MAX_QUEUED_TURNS = 2; // curvas antecipadas aceitas além do movimento atual
-const LATE_TURN = 0.5;      // até esta fração do movimento, a curva entra na hora, no movimento já em andamento
-const TURN_SMOOTH_MS = 45;  // tempo para a cabeça deslizar até a nova trajetória
+// Curva imediata: no começo do movimento ele é refeito na nova direção; depois disso, o próximo é adiantado.
+const LATE_TURN = 0.5;      // até esta fração, refaz o movimento em andamento
+const EARLY_TURN = 0.35;    // a partir desta fração, pode adiantar o próximo movimento
+const MAX_STRETCH = 1.5;    // o movimento adiantado dura mais, para a curva não acelerar a cobrinha
+const TURN_SMOOTH_MS = 30;  // tempo para a cabeça deslizar até a nova trajetória
 // Camadas musicais. tier -1 = desde o início; demais usam settings.tiers[tier] como limiar de comidas.
 const LAYERS = [
   { id:'kick',  name:'Kick',       tier:-1, vol:0.95 },
@@ -890,14 +893,15 @@ const M = {
 
 /* ================= GAME ================= */
 const $ = id => document.getElementById(id);
-const canvas = $('board'), g2 = canvas.getContext('2d');
+const canvas = $('board'), g2 = canvas.getContext('2d', { alpha:false });
 const wrap = $('boardWrap'), glowEl = $('glow');
 const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
 
 const G = {
   state:'menu', snake:[], dir:DIRS.right, queue:[], food:null, foods:0, score:0, best:loadBest(),
   // velocidade do jogo (independente do BPM): moveMs = ms entre movimentos da cobrinha
-  moveMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
+  // stepMs = duração do movimento em andamento
+  moveMs:170, stepMs:170, speed:null, acc:0, alpha:0, prevHead:null, prevTail:null, grew:false,
   redo:null, bend:null, // movimento atual ainda alterável e suavização visual da curva
   particles:[], pulse:0, clapPulse:0, combo:0, lastEatAt:0, clockMs:0, deadAt:0, foodBorn:0, flash:0,
   musicBaseBpm:122, skipDt:true, maxLayers:0, won:false, runId:0,
@@ -925,7 +929,8 @@ function resetGame(){
   G.dir = DIRS.right; G.queue = [];
   G.foods = 0; G.score = 0; G.combo = 0; G.lastEatAt = -1e9; G.clockMs = 0;
   G.speed = speedProfile();
-  G.moveMs = moveMsFor(G.speed, 0); G.acc = 0; G.alpha = 0;
+  G.moveMs = G.stepMs = moveMsFor(G.speed, 0);
+  G.acc = G.moveMs * EARLY_TURN; G.alpha = 0; // já aceita curva imediata no primeiro instante
   G.prevHead = { ...G.snake[0] }; G.prevTail = { ...G.snake[G.snake.length - 1] }; G.grew = false;
   G.redo = null; G.bend = null;
   G.particles = []; G.flash = 0; G.won = false; G.maxLayers = 0;
@@ -954,18 +959,33 @@ function setDir(name){
   if ((d.x === -last.x && d.y === -last.y) || (d.x === last.x && d.y === last.y)) return;
   if (!G.queue.length && turnNow(d)) return;
   if (G.queue.length < MAX_QUEUED_TURNS) G.queue.push(d);
+  advanceTurn();
 }
 
-// Resposta imediata: se o movimento atual mal começou, ele é refeito na nova direção em vez
-// de esperar a próxima casa. A velocidade não muda; se a casa nova não for livre, a curva vai para a fila.
+// Adianta a curva que está na fila: a cobrinha já sai da casa atual na nova direção.
+// O tempo que faltava é somado ao novo movimento, então a velocidade média continua a mesma.
+function advanceTurn(){
+  const a = G.acc / G.stepMs;
+  if (G.state !== 'playing' || !G.queue.length || a < EARLY_TURN) return;
+  const left = G.stepMs - G.acc, h = G.snake[0], b = G.bend || { x:0, y:0 };
+  // distância entre onde a cabeça aparece agora e a casa de onde ela vai sair
+  const bend = { x:(G.prevHead.x - h.x) * (1 - a) + b.x, y:(G.prevHead.y - h.y) * (1 - a) + b.y };
+  G.acc = 0; G.alpha = 0;
+  step();
+  if (G.state !== 'playing') return;
+  G.bend = bend;
+  G.stepMs = Math.min(G.moveMs + left, G.moveMs * MAX_STRETCH);
+}
+
+// Refaz o movimento que acabou de começar na nova direção. Se a casa nova não for livre, a curva vai para a fila.
 function turnNow(d){
-  if (!G.redo || G.acc / G.moveMs > LATE_TURN) return false;
+  if (!G.redo || G.acc / G.stepMs > LATE_TURN) return false;
   const nh = { x:G.prevHead.x + d.x, y:G.prevHead.y + d.y };
   if (nh.x < 0 || nh.y < 0 || nh.x >= COLS || nh.y >= ROWS) return false;
   if (G.snake.some((p, i) => i > 0 && p.x === nh.x && p.y === nh.y)) return false;
   const eating = !!G.food && nh.x === G.food.x && nh.y === G.food.y;
   if (eating && nh.x === G.redo.tail.x && nh.y === G.redo.tail.y) return false;
-  G.alpha = G.acc / G.moveMs;
+  G.alpha = G.acc / G.stepMs;
   G.bend = { x:(G.dir.x - d.x) * G.alpha, y:(G.dir.y - d.y) * G.alpha };
   G.dir = d; G.snake[0] = nh;
   const tail = G.redo.tail; G.redo = null;
@@ -975,7 +995,7 @@ function turnNow(d){
 
 function step(){
   const before = G.dir;
-  G.redo = null;
+  G.redo = null; G.stepMs = G.moveMs;
   // aplica no máximo uma curva por movimento; descarta qualquer item inválido por segurança
   while (G.queue.length) {
     const d = G.queue.shift();
@@ -1101,7 +1121,7 @@ function burst(cx, cy, n, rgb){
 /* ================= RENDER ================= */
 let cssSize = 600, dpr = 1;
 function resizeBoard(){
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5); // nítido sem pesar em placas integradas
   cssSize = canvas.clientWidth || 600;
   canvas.width = Math.round(cssSize * dpr); canvas.height = Math.round(cssSize * dpr);
 }
@@ -1123,20 +1143,43 @@ function snakePath(){
   return pts;
 }
 
+// Camadas prontas do tabuleiro: refeitas só quando muda o tamanho da tela ou do mapa.
+// O brilho neon usa imagens e traços translúcidos em vez de shadowBlur, que é lento.
+let layers = null;
+function boardLayers(){
+  const px = canvas.width, key = px + '|' + COLS + '|' + ROWS;
+  if (layers && layers.key === key) return layers;
+  const make = (size, paint) => { const el = document.createElement('canvas'); el.width = el.height = size; paint(el.getContext('2d'), size); return el; };
+  const cs = px / Math.max(COLS, ROWS);
+  layers = {
+    key,
+    bg: make(px, (c, n) => {
+      const g = c.createLinearGradient(0, 0, 0, n);
+      g.addColorStop(0, '#0c0a24'); g.addColorStop(1, '#120c30');
+      c.fillStyle = g; c.fillRect(0, 0, n, n);
+    }),
+    grid: make(px, (c, n) => {
+      c.strokeStyle = 'rgb(120,100,255)'; c.lineWidth = dpr; c.beginPath();
+      for (let i = 1; i < COLS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(p, 0); c.lineTo(p, n); }
+      for (let i = 1; i < ROWS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(0, p); c.lineTo(n, p); }
+      c.stroke();
+    }),
+    glow: make(128, (c, n) => {
+      const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      g.addColorStop(0, 'rgba(255,63,180,.75)'); g.addColorStop(0.4, 'rgba(255,63,180,.28)'); g.addColorStop(1, 'rgba(255,63,180,0)');
+      c.fillStyle = g; c.fillRect(0, 0, n, n);
+    }),
+  };
+  return layers;
+}
+
 function draw(now, dt){
   const c = g2, W = cssSize, cs = W / Math.max(COLS, ROWS);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, W, W);
-
-  // grade que pulsa com o kick
-  const bg = c.createLinearGradient(0, 0, 0, W);
-  bg.addColorStop(0, '#0c0a24'); bg.addColorStop(1, '#120c30');
-  c.fillStyle = bg; c.fillRect(0, 0, W, W);
-  c.strokeStyle = `rgba(120,100,255,${0.07 + G.pulse * 0.12})`; c.lineWidth = 1;
-  c.beginPath();
-  for (let i = 1; i < COLS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(p, 0); c.lineTo(p, W); }
-  for (let i = 1; i < ROWS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(0, p); c.lineTo(W, p); }
-  c.stroke();
+  // fundo e grade prontos; só a opacidade da grade muda com o kick
+  const L = boardLayers();
+  c.drawImage(L.bg, 0, 0, W, W);
+  c.globalAlpha = 0.07 + G.pulse * 0.12; c.drawImage(L.grid, 0, 0, W, W); c.globalAlpha = 1;
   if (G.clapPulse > 0.01) { c.fillStyle = `rgba(255,63,180,${G.clapPulse * 0.06})`; c.fillRect(0, 0, W, W); }
 
   // comida
@@ -1146,10 +1189,11 @@ function draw(now, dt){
     const fx = (G.food.x + 0.5) * cs, fy = (G.food.y + 0.5) * cs;
     const r = cs * (0.28 + G.pulse * 0.08) * (0.4 + 0.6 * born);
     c.save();
-    c.shadowColor = '#ff3fb4'; c.shadowBlur = 18 + G.pulse * 16;
+    const gr = r + cs * (0.6 + G.pulse * 0.45);
+    c.drawImage(L.glow, fx - gr, fy - gr, gr * 2, gr * 2);
     c.fillStyle = '#ff3fb4';
     c.beginPath(); c.arc(fx, fy, r, 0, Math.PI * 2); c.fill();
-    c.shadowBlur = 0; c.fillStyle = '#ffd6ef';
+    c.fillStyle = '#ffd6ef';
     c.beginPath(); c.arc(fx - r * 0.25, fy - r * 0.25, r * 0.35, 0, Math.PI * 2); c.fill();
     c.strokeStyle = `rgba(255,63,180,${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
     c.beginPath(); c.arc(fx, fy, r + cs * 0.25 * G.pulse + 2, 0, Math.PI * 2); c.stroke();
@@ -1172,11 +1216,10 @@ function draw(now, dt){
     for (let i = 1; i < pts.length; i++) { const [x, y] = P(pts[i]); c.lineTo(x, y); }
     if (pts.length === 1) c.lineTo(hx + 0.01, hy);
     c.strokeStyle = grad;
-    c.shadowColor = dead ? '#ff4d6d' : '#3ff0ff'; c.shadowBlur = 10 + G.pulse * 12;
-    c.lineWidth = cs * (0.66 + G.pulse * 0.05);
-    c.globalAlpha = blink ? 0.35 : 1;
-    c.stroke();
-    c.shadowBlur = 0;
+    const body = cs * (0.66 + G.pulse * 0.05), fade = blink ? 0.35 : 1;
+    c.globalAlpha = fade * (0.07 + G.pulse * 0.05); c.lineWidth = body + cs * 0.75; c.stroke();
+    c.globalAlpha = fade * (0.12 + G.pulse * 0.08); c.lineWidth = body + cs * 0.35; c.stroke();
+    c.globalAlpha = fade; c.lineWidth = body; c.stroke();
     c.lineWidth = cs * 0.18; c.strokeStyle = 'rgba(255,255,255,.22)'; c.stroke();
     // cabeça e olhos
     const dx = G.dir.x, dy = G.dir.y;
@@ -1351,10 +1394,11 @@ function frame(ts){
   if (G.state === 'playing') {
     G.clockMs += dt * 1000;
     G.acc += dt * 1000;
-    while (G.acc >= G.moveMs && G.state === 'playing') { G.acc -= G.moveMs; step(); }
-    if (G.state === 'playing') G.alpha = G.acc / G.moveMs;
+    while (G.acc >= G.stepMs && G.state === 'playing') { G.acc -= G.stepMs; step(); }
+    advanceTurn();
+    if (G.state === 'playing') G.alpha = Math.min(1, G.acc / G.stepMs);
     if (G.bend) {
-      const k = Math.exp(-dt * 1000 / TURN_SMOOTH_MS * 2); G.bend.x *= k; G.bend.y *= k;
+      const k = Math.exp(-dt * 3000 / TURN_SMOOTH_MS); G.bend.x *= k; G.bend.y *= k;
       if (Math.abs(G.bend.x) + Math.abs(G.bend.y) < 0.01) G.bend = null;
     }
   }

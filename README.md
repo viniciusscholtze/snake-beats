@@ -64,7 +64,7 @@ Quando a cobrinha come, a coleta entra numa fila. Cada coleta da fila vai para o
 
 ### Movimento da cobrinha
 
-A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a posição desenhada entre uma célula e outra. Se a curva chega na primeira metade do movimento, ele é refeito na hora para a nova direção, sem mudar a velocidade. Depois disso, ela vai para uma fila de até 2 curvas e entra na próxima célula. Cada curva é comparada com a direção que estará valendo quando ela for aplicada, então meia-volta nunca é aceita.
+A cobrinha anda em intervalos fixos (`G.moveMs`), e a animação só interpola a posição desenhada entre uma célula e outra. As curvas entram na hora: no começo do movimento ele é refeito na nova direção, e depois disso o próximo movimento é adiantado e dura um pouco mais, para a velocidade média não mudar. Só a segunda de duas curvas quase simultâneas espera um instante numa fila de até 2 curvas. Cada curva é comparada com a direção que estará valendo quando ela for aplicada, então meia-volta nunca é aceita.
 
 ### Pausa e reinício
 
