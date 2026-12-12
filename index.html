@@ -1445,8 +1445,10 @@ function burst(cx, cy, n, rgb){
 
 /* ================= RENDER ================= */
 let cssSize = 600, dpr = 1;
+// celulares e tablets: menos pixels e brilho mais simples, para a imagem não engasgar
+const LOW_POWER = matchMedia('(pointer: coarse)').matches;
 function resizeBoard(){
-  dpr = Math.min(window.devicePixelRatio || 1, 1.5); // nítido sem pesar em placas integradas
+  dpr = Math.min(window.devicePixelRatio || 1, LOW_POWER ? 1.25 : 1.5); // nítido sem pesar em placas integradas
   cssSize = canvas.clientWidth || 600;
   canvas.width = Math.round(cssSize * dpr); canvas.height = Math.round(cssSize * dpr);
 }
@@ -1607,12 +1609,20 @@ function draw(now, dt){
     c.save(); c.translate(ox * cs, oy * cs);
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(hx, hy);
-    for (let i = 1; i < pts.length; i++) { const [x, y] = P(pts[i]); c.lineTo(x, y); }
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], p = pts[i], q = pts[i + 1];
+      // pula pontos no meio de um trecho reto: o traço fica igual e bem mais leve de desenhar
+      if (q && i > 1 && (p.x - a.x) * (q.y - p.y) === (p.y - a.y) * (q.x - p.x) && (p.x - a.x) * (q.x - p.x) + (p.y - a.y) * (q.y - p.y) > 0) continue;
+      const [x, y] = P(p); c.lineTo(x, y);
+    }
     if (pts.length === 1) c.lineTo(hx + 0.01, hy);
     c.strokeStyle = grad;
     const body = cs * (0.66 + G.pulse * 0.05), fade = blink ? 0.35 : 1;
-    c.globalAlpha = fade * (0.07 + G.pulse * 0.05); c.lineWidth = body + cs * 0.75; c.stroke();
-    c.globalAlpha = fade * (0.12 + G.pulse * 0.08); c.lineWidth = body + cs * 0.35; c.stroke();
+    if (LOW_POWER) { c.globalAlpha = fade * (0.15 + G.pulse * 0.1); c.lineWidth = body + cs * 0.5; c.stroke(); }
+    else {
+      c.globalAlpha = fade * (0.07 + G.pulse * 0.05); c.lineWidth = body + cs * 0.75; c.stroke();
+      c.globalAlpha = fade * (0.12 + G.pulse * 0.08); c.lineWidth = body + cs * 0.35; c.stroke();
+    }
     c.globalAlpha = fade; c.lineWidth = body; c.stroke();
     c.lineWidth = cs * 0.18; c.strokeStyle = 'rgba(255,255,255,.22)'; c.stroke();
     // cabeça e olhos
@@ -1665,8 +1675,12 @@ const viz = $('viz'), vctx = viz.getContext('2d');
 let vW = 300, vH = 96;
 function resizeViz(){ const d = Math.min(window.devicePixelRatio || 1, 2); vW = viz.clientWidth || 300; vH = viz.clientHeight || 96; viz.width = vW * d; viz.height = vH * d; vctx.setTransform(d, 0, 0, d, 0, 0); }
 new ResizeObserver(resizeViz).observe(viz); resizeViz();
+// no celular o painel fica abaixo do tabuleiro: fora da tela, o visualizador não é desenhado
+let vizSeen = true;
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { vizSeen = es[es.length - 1].isIntersecting; }).observe(viz);
 const BARS = 32, peaks = new Float32Array(BARS);
 function drawViz(){
+  if (!vizSeen) return;
   vctx.clearRect(0, 0, vW, vH);
   let data = null;
   if (A.ctx && A.ctx.state === 'running') { A.analyser.getByteFrequencyData(A.freq); data = A.freq; }
@@ -1838,6 +1852,8 @@ function updateHud(force){
 
 /* ================= LOOP ================= */
 let lastTs = performance.now();
+const sBarEl = $('sBar');
+let lastGlow = '';
 function frame(ts){
   tickCountdown();
   let dt = (ts - lastTs) / 1000; lastTs = ts;
@@ -1862,12 +1878,17 @@ function frame(ts){
   }
   drainEvents();
   G.pulse *= Math.exp(-dt * 7); G.clapPulse *= Math.exp(-dt * 9); G.flash *= Math.exp(-dt * 3);
-  glowEl.style.opacity = G.pulse.toFixed(2);
+  const glowOp = G.pulse.toFixed(2);
+  if (glowOp !== lastGlow) { lastGlow = glowOp; glowEl.style.opacity = glowOp; }
   draw(ts, dt);
   drawViz();
   updateCombo();
   updateClock();
-  if (M.running) { $('sBar').textContent = Math.max(0, Math.floor(audioStep / 16) + 1); updateSeq(false); }
+  if (M.running) {
+    const bar = String(Math.max(0, Math.floor(audioStep / 16) + 1));
+    if (bar !== sBarEl.textContent) sBarEl.textContent = bar; // escrever o mesmo texto ainda faz o navegador refazer a página
+    updateSeq(false);
+  }
   updateHud(false);
   requestAnimationFrame(frame);
 }
