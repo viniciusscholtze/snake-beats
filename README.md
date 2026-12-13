@@ -1,14 +1,26 @@
 # Snake Beats
 
+![Snake Beats: a cobrinha que monta a música enquanto você joga](img/capa.jpg)
+
 **[▶ Jogar no navegador](https://viniciusscholtze.github.io/snake-beats/)**
 
 Snake Beats é o clássico jogo da cobrinha com uma trilha eletrônica que você monta enquanto joga. Cada comida coletada dispara um beat no tempo da música e grava uma nota num sequenciador de 16 passos. Conforme a pontuação sobe, novas camadas entram na faixa: hi-hats, percussão, synth pad, clap, arpejo, melodia e efeitos.
 
-Tudo roda num único arquivo HTML, sem bibliotecas nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
+O jogo inteiro fica num único arquivo HTML, sem bibliotecas nem arquivos de áudio. Os sons são sintetizados em tempo real com a Web Audio API.
 
 ## Como jogar
 
 Acesse **https://viniciusscholtze.github.io/snake-beats/** e clique em **Jogar**. Não precisa baixar nada.
+
+### Instalar como aplicativo
+
+Instalado, o jogo ganha um ícone na tela inicial, abre em tela cheia e funciona sem internet.
+
+- **Android (Chrome):** toque em "Instalar como app", no rodapé do menu do jogo, ou no menu ⋮ do Chrome > "Instalar app".
+- **iPhone (Safari):** toque em Compartilhar > "Adicionar à Tela de Início".
+- **Computador (Chrome ou Edge):** clique no ícone de instalar, na barra de endereço.
+
+Ao abrir com internet, o aplicativo pega a versão mais nova do jogo. Sem internet, ele usa a última cópia guardada. As fontes ficam guardadas a partir da segunda visita; antes disso, ele usa as fontes do aparelho.
 
 Para jogar offline, baixe o repositório e abra `index.html` no navegador.
 
@@ -150,6 +162,9 @@ As constantes `EAT_GRID` e `EAT_CONTOUR`, junto do motor musical, definem em que
 |---|---|
 | `index.html` | O jogo completo |
 | `snake-beats.html` | Redireciona links antigos para `index.html` |
+| `manifest.webmanifest` | Nome, cores e ícones do aplicativo instalado |
+| `sw.js` | Guarda o jogo no aparelho para abrir sem internet |
+| `img/` | Capa usada na prévia dos links e no README, e os ícones do aplicativo |
 | `.gitattributes` | Mantém o fim de linha igual em todos os sistemas |
 
 O site é publicado pelo GitHub Pages a partir da branch `main`. Cada envio para ela atualiza o jogo em um ou dois minutos.

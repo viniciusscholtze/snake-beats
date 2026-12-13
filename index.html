@@ -4,6 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Snake Beats</title>
+<meta name="description" content="A cobrinha que monta a música enquanto você joga. Cada comida vira uma batida, e a faixa ganha camadas conforme você cresce.">
+<meta name="theme-color" content="#07061a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Snake Beats">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- prévia do link (WhatsApp, redes sociais) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Snake Beats">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Snake Beats">
+<meta property="og:description" content="A cobrinha que monta a música enquanto você joga. Jogue no navegador, no computador ou no celular.">
+<meta property="og:url" content="https://viniciusscholtze.github.io/snake-beats/">
+<meta property="og:image" content="https://viniciusscholtze.github.io/snake-beats/img/capa.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Snake Beats: cobrinha neon num tabuleiro escuro, com o título e um equalizador">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://viniciusscholtze.github.io/snake-beats/img/capa.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307061a'/%3E%3Cpath d='M7 23h10v-8h8' fill='none' stroke='%233ff0ff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='10' r='3' fill='%23ff3fb4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -94,6 +116,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .btn:disabled{opacity:.45;cursor:default}
 .btn.small{font-size:12px;padding:8px 10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.link-btn{font:inherit;color:var(--cyan);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 #over .btn-row:has(#btnSave:not([hidden])){grid-template-columns:1.2fr 1fr 1.3fr;gap:8px}
 #over .btn-row .btn{padding-inline:8px}
 
@@ -356,7 +379,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
                 <p class="hint" style="text-align:left;margin-top:8px">Kick, baixo e suas notas tocam desde o início. As camadas entram sempre no começo do próximo compasso.</p>
               </details>
             </div>
-            <p class="hint">Recorde <span id="menuBestDiff">Normal</span>: <b id="menuBest">0</b> · Setas, WASD, clique ou toque para virar · P para pausar</p>
+            <p class="hint">Recorde <span id="menuBestDiff">Normal</span>: <b id="menuBest">0</b> · Setas, WASD, clique ou toque para virar · P para pausar<span id="installWrap" hidden> · <button type="button" class="link-btn" id="btnInstall">Instalar como app</button></span></p>
           </div>
         </section>
 
@@ -2127,6 +2150,21 @@ document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('point
 
 $('btnStart').addEventListener('click', startGame);
 $('btnSave').addEventListener('click', saveTrack);
+
+/* ---------- aplicativo: instalar e abrir sem internet ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+// Android/Chrome: o navegador avisa quando dá para instalar; aí aparece o link no menu
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('installWrap').hidden = false; });
+window.addEventListener('appinstalled', () => { installPrompt = null; $('installWrap').hidden = true; });
+$('btnInstall').addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  try { await installPrompt.userChoice; } catch(e) {}
+  installPrompt = null; $('installWrap').hidden = true;
+});
 $('btnMods').addEventListener('click', () => showOverlay('mods'));
 $('btnModsBack').addEventListener('click', () => showOverlay('menu'));
 $('btnModsOff').addEventListener('click', () => { MODS.forEach(m => { settings.mods[m.id] = false; }); saveMods(); });
