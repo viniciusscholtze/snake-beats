@@ -77,11 +77,11 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .board-wrap{
   position:relative;aspect-ratio:1/1;width:min(100%, calc(100dvh - 66px));max-width:100%;min-width:0;
   border-radius:10px;border:1px solid var(--line);background:var(--panel);
-  box-shadow:0 0 18px rgba(63,240,255,.10);
+  box-shadow:0 0 18px rgba(var(--tg,63,240,255),.10);
   touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
 }
 .board-wrap #board,.board-wrap .overlay{border-radius:9px}
-.glow{position:absolute;inset:0;border-radius:9px;pointer-events:none;opacity:0;will-change:opacity;box-shadow:0 0 48px rgba(63,240,255,.35)}
+.glow{position:absolute;inset:0;border-radius:9px;pointer-events:none;opacity:0;will-change:opacity;box-shadow:0 0 48px rgba(var(--tg,63,240,255),.35)}
 .board-wrap.shake{animation:shake .45s}
 @keyframes shake{20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(2px,-1px)}}
 #board{display:block;position:absolute;inset:0;width:100%;height:100%}
@@ -116,6 +116,11 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .btn:disabled{opacity:.45;cursor:default}
 .btn.small{font-size:12px;padding:8px 10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.themes{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.themes button{width:24px;height:24px;border-radius:50%;padding:0;cursor:pointer;border:2px solid transparent;background-clip:padding-box;box-shadow:0 0 0 1px var(--line)}
+.themes button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 1px #fff,0 0 10px rgba(255,255,255,.35)}
+.themes button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.themes span{font-size:12px;color:var(--dim);margin-left:2px}
 .link-btn{font:inherit;color:var(--cyan);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 #over .btn-row:has(#btnSave:not([hidden])){grid-template-columns:1.2fr 1fr 1.3fr;gap:8px}
 #over .btn-row .btn{padding-inline:8px}
@@ -347,6 +352,9 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
               <label for="musicToggleMenu">Música</label>
               <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
 
+              <span class="lbl">Tema</span>
+              <div class="themes" id="themes" role="group" aria-label="Tema de cores da cobrinha e do tabuleiro"><span id="themeName">Neon</span></div>
+
               <label for="musicVolMenu">Vol. música</label>
               <div class="ctl"><input type="range" id="musicVolMenu" data-k="musicVol" min="0" max="1" step="0.01"><output data-out="musicVol"></output></div>
 
@@ -534,6 +542,17 @@ const BOARDS = {
   hard:   { cols:28, rows:28 },
 };
 // Seletor de velocidade: escala startMs e minMs da dificuldade escolhida (>1 = mais lenta)
+// Temas: cores da cobrinha, da comida e do tabuleiro. Não mudam as regras.
+// rgb em texto "r,g,b"; body = cabeça → cauda; halo = força do brilho em volta da cobrinha
+const THEMES = [
+  { id:'neon',   name:'Neon',       bg:['#0c0a24','#120c30'], grid:'120,100,255', gridA:1,   body:['#3ff0ff','#9d6bff'], head:'#3ff0ff', eye:'#07061a', food:'255,63,180',  foodHi:'#ffd6ef', glow:'63,240,255',  halo:1 },
+  { id:'sunset', name:'Pôr do sol', bg:['#1c0a1e','#2b0f26'], grid:'255,120,170', gridA:1,   body:['#ffc65c','#ff3f8e'], head:'#ffd27a', eye:'#1c0a1e', food:'63,240,255',  foodHi:'#d6fbff', glow:'255,120,110', halo:1 },
+  { id:'matrix', name:'Terminal',   bg:['#03110a','#06190f'], grid:'60,255,140',  gridA:1,   body:['#5dffa0','#14995a'], head:'#a8ffcb', eye:'#03110a', food:'255,228,92',  foodHi:'#fff6c8', glow:'60,255,140',  halo:1 },
+  { id:'ice',    name:'Gelo',       bg:['#0a1626','#0f2340'], grid:'140,190,255', gridA:1,   body:['#ffffff','#6fb7ff'], head:'#ffffff', eye:'#0a1626', food:'255,92,138',  foodHi:'#ffd6e2', glow:'140,200,255', halo:0.8 },
+  { id:'lava',   name:'Lava',       bg:['#170605','#260b07'], grid:'255,110,60',  gridA:1,   body:['#ffe45c','#ff4d2e'], head:'#fff1a8', eye:'#170605', food:'170,120,255', foodHi:'#e6d9ff', glow:'255,110,60',  halo:1 },
+  { id:'retro',  name:'Retrô',      bg:['#9bbc0f','#8bac0f'], grid:'15,56,15',    gridA:1.7, body:['#0f380f','#306230'], head:'#0f380f', eye:'#9bbc0f', food:'15,56,15',    foodHi:'#8bac0f', glow:'155,188,15',  halo:0.5 },
+];
+const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
 const SPEEDS = {
   slow:   { name:'Lenta',  factor:1.15 },
   normal: { name:'Normal', factor:1 },
@@ -598,7 +617,7 @@ const LAYERS = [
   { id:'drive', name:'Drive',      tier:4,  vol:0.30, verb:0.2 },
 ];
 const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
-const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{} };
+const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{}, theme:'neon' };
 
 /* ================= MÚSICAS =================
    Cada partida sorteia uma música. Toda música tem duas partes (A e B) de 4 compassos, um acorde por
@@ -698,6 +717,7 @@ function loadSettings(){
   if (!Array.isArray(out.tiers) || out.tiers.length !== 5) out.tiers = DEFAULTS.tiers.slice();
   if (!DIFFS[out.difficulty]) out.difficulty = 'normal';
   if (!SPEEDS[out.speed]) out.speed = 'normal';
+  out.theme = themeById(out.theme).id;
   const on = out.mods || {}; out.mods = {};
   MODS.forEach(m => { out.mods[m.id] = on[m.id] === true; });
   return out;
@@ -1495,7 +1515,7 @@ function eat(p){
   if (settings.tempoRamp) M.setBpm(G.musicBaseBpm + Math.min(16, Math.floor(G.foods / 10) * 2));
   M.setFoods(G.foods);
   M.onEat(G.combo, kind);
-  burst(p.x, p.y, 22, kind ? SPECIALS[kind].rgb : [255,63,180]);
+  burst(p.x, p.y, 22, kind ? SPECIALS[kind].rgb : themeById(settings.theme).food.split(',').map(Number));
   if (hit) burst(p.x, p.y, 14, hit.rgb);
   if (kind) G.bonus = null;
   else if (!spawnFood()) { G.won = true; die(); }
@@ -1683,7 +1703,7 @@ function wrapShifts(pts){
 // O brilho neon usa imagens e traços translúcidos em vez de shadowBlur, que é lento.
 let layers = null;
 function boardLayers(){
-  const px = canvas.width, key = px + '|' + COLS + '|' + ROWS;
+  const T = themeById(settings.theme), px = canvas.width, key = px + '|' + COLS + '|' + ROWS + '|' + T.id;
   if (layers && layers.key === key) return layers;
   const make = (size, paint) => { const el = document.createElement('canvas'); el.width = el.height = size; paint(el.getContext('2d'), size); return el; };
   const glow = rgb => make(128, (c, n) => {
@@ -1696,16 +1716,16 @@ function boardLayers(){
     key,
     bg: make(px, (c, n) => {
       const g = c.createLinearGradient(0, 0, 0, n);
-      g.addColorStop(0, '#0c0a24'); g.addColorStop(1, '#120c30');
+      g.addColorStop(0, T.bg[0]); g.addColorStop(1, T.bg[1]);
       c.fillStyle = g; c.fillRect(0, 0, n, n);
     }),
     grid: make(px, (c, n) => {
-      c.strokeStyle = 'rgb(120,100,255)'; c.lineWidth = dpr; c.beginPath();
+      c.strokeStyle = `rgb(${T.grid})`; c.lineWidth = dpr; c.beginPath();
       for (let i = 1; i < COLS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(p, 0); c.lineTo(p, n); }
       for (let i = 1; i < ROWS; i++) { const p = Math.round(i * cs) + 0.5; c.moveTo(0, p); c.lineTo(n, p); }
       c.stroke();
     }),
-    glow: glow([255,63,180]),
+    glow: glow(T.food),
     bonus: Object.fromEntries(Object.keys(SPECIALS).map(k => [k, glow(SPECIALS[k].rgb)])),
   };
   return layers;
@@ -1715,10 +1735,10 @@ function draw(now, dt){
   const c = g2, W = cssSize, cs = W / Math.max(COLS, ROWS);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   // fundo e grade prontos; só a opacidade da grade muda com o kick
-  const L = boardLayers();
+  const L = boardLayers(), T = themeById(settings.theme);
   c.drawImage(L.bg, 0, 0, W, W);
-  c.globalAlpha = 0.07 + G.pulse * 0.12; c.drawImage(L.grid, 0, 0, W, W); c.globalAlpha = 1;
-  if (G.clapPulse > 0.01) { c.fillStyle = `rgba(255,63,180,${G.clapPulse * 0.06})`; c.fillRect(0, 0, W, W); }
+  c.globalAlpha = Math.min(1, (0.07 + G.pulse * 0.12) * T.gridA); c.drawImage(L.grid, 0, 0, W, W); c.globalAlpha = 1;
+  if (G.clapPulse > 0.01) { c.fillStyle = `rgba(${T.food},${G.clapPulse * 0.06})`; c.fillRect(0, 0, W, W); }
 
   // obstáculos: contorno vermelho piscando durante o aviso, depois o bloco cheio
   if (G.blocks.length) {
@@ -1747,13 +1767,13 @@ function draw(now, dt){
     c.save();
     const gr = r + cs * (0.6 + G.pulse * 0.45);
     c.drawImage(L.glow, fx - gr, fy - gr, gr * 2, gr * 2);
-    c.fillStyle = '#ff3fb4';
+    c.fillStyle = `rgb(${T.food})`;
     c.beginPath(); c.arc(fx, fy, r, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#ffd6ef';
+    c.fillStyle = T.foodHi;
     c.beginPath(); c.arc(fx - r * 0.25, fy - r * 0.25, r * 0.35, 0, Math.PI * 2); c.fill();
     const ph = modOn('beat') && G.state === 'playing' ? M.beatPhase() : null;
     if (ph === null) {
-      c.strokeStyle = `rgba(255,63,180,${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
+      c.strokeStyle = `rgba(${T.food},${0.5 * (1 - G.pulse)})`; c.lineWidth = 1.5;
       c.beginPath(); c.arc(fx, fy, r + cs * 0.25 * G.pulse + 2, 0, Math.PI * 2); c.stroke();
     } else {
       // anel do bônus de ritmo: fecha até a batida e acende enquanto o bônus está valendo
@@ -1800,7 +1820,7 @@ function draw(now, dt){
     const [hx, hy] = P(pts[0]), [tx, ty] = P(pts[pts.length - 1]);
     const grad = c.createLinearGradient(hx, hy, tx, ty);
     if (dead) { grad.addColorStop(0, '#ff4d6d'); grad.addColorStop(1, '#7a1a3a'); }
-    else { grad.addColorStop(0, '#3ff0ff'); grad.addColorStop(1, '#9d6bff'); }
+    else { grad.addColorStop(0, T.body[0]); grad.addColorStop(1, T.body[1]); }
     wrapShifts(pts).forEach(([ox, oy]) => {
     c.save(); c.translate(ox * cs, oy * cs);
     c.lineCap = 'round'; c.lineJoin = 'round';
@@ -1814,18 +1834,18 @@ function draw(now, dt){
     if (pts.length === 1) c.lineTo(hx + 0.01, hy);
     c.strokeStyle = grad;
     const body = cs * (0.66 + G.pulse * 0.05), fade = blink ? 0.35 : 1;
-    if (LOW_POWER) { c.globalAlpha = fade * (0.15 + G.pulse * 0.1); c.lineWidth = body + cs * 0.5; c.stroke(); }
+    if (LOW_POWER) { c.globalAlpha = fade * T.halo * (0.15 + G.pulse * 0.1); c.lineWidth = body + cs * 0.5; c.stroke(); }
     else {
-      c.globalAlpha = fade * (0.07 + G.pulse * 0.05); c.lineWidth = body + cs * 0.75; c.stroke();
-      c.globalAlpha = fade * (0.12 + G.pulse * 0.08); c.lineWidth = body + cs * 0.35; c.stroke();
+      c.globalAlpha = fade * T.halo * (0.07 + G.pulse * 0.05); c.lineWidth = body + cs * 0.75; c.stroke();
+      c.globalAlpha = fade * T.halo * (0.12 + G.pulse * 0.08); c.lineWidth = body + cs * 0.35; c.stroke();
     }
     c.globalAlpha = fade; c.lineWidth = body; c.stroke();
     c.lineWidth = cs * 0.18; c.strokeStyle = 'rgba(255,255,255,.22)'; c.stroke();
     // cabeça e olhos
     const dx = G.dir.x, dy = G.dir.y;
-    c.fillStyle = dead ? '#ff4d6d' : '#3ff0ff';
+    c.fillStyle = dead ? '#ff4d6d' : T.head;
     c.beginPath(); c.arc(hx, hy, cs * 0.4, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#07061a';
+    c.fillStyle = T.eye;
     const ex = -dy, ey = dx;
     [-1, 1].forEach(sg => {
       c.beginPath();
@@ -2150,6 +2170,22 @@ document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('point
 
 $('btnStart').addEventListener('click', startGame);
 $('btnSave').addEventListener('click', saveTrack);
+
+/* ---------- temas ---------- */
+function applyTheme(){
+  const T = themeById(settings.theme);
+  wrap.style.setProperty('--tg', T.glow);
+  $('themeName').textContent = T.name;
+  document.querySelectorAll('#themes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === T.id ? 'true' : 'false'));
+}
+THEMES.forEach(T => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.theme = T.id; b.title = T.name; b.setAttribute('aria-label', 'Tema ' + T.name);
+  b.style.background = `linear-gradient(135deg, ${T.body[0]} 0 45%, ${T.body[1]} 45% 70%, ${T.bg[1]} 70%)`;
+  b.addEventListener('click', () => { settings.theme = T.id; saveSettings(); applyTheme(); });
+  $('themes').insertBefore(b, $('themeName'));
+});
+applyTheme();
 
 /* ---------- aplicativo: instalar e abrir sem internet ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

@@ -98,6 +98,7 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
 - **Velocidade e BPM independentes.** O BPM (96 a 140) controla só a música. A opção de aceleração musical sobe o BPM em 2 a cada 10 comidas, até +16, sem mudar a velocidade da cobrinha.
 - **Visual neon.** Movimento suave entre células, partículas nas coletas e grade que pulsa com o kick. O visualizador de áudio lê o som que está saindo de verdade.
 - **Salvar a faixa.** O jogo grava o som de cada partida, com a música e as suas coletas, do começo até o fim da faixa (a pausa não entra). Na tela de fim, o botão "Salvar faixa" baixa o arquivo de áudio (WebM no Chrome e no Firefox, M4A no Safari) com o nome da música e os pontos. No celular, ele abre o menu de compartilhar, para mandar direto no WhatsApp ou guardar nos arquivos. Ao voltar ao menu no meio da partida, a gravação é descartada.
+- **Temas.** Seis combinações de cores para a cobrinha, a comida e o tabuleiro: Neon (o padrão), Pôr do sol, Terminal, Gelo, Lava e Retrô (verde de videogame antigo). Escolha em "Tema", no menu. A escolha fica salva e não muda as regras nem o recorde.
 - **Mixer.** Volume separado para música e efeitos, que muda sem reiniciar a faixa.
 - **Persistência.** O recorde de cada dificuldade e as configurações ficam salvos no navegador (`localStorage`).
 - **Responsivo.** Funciona no desktop e no celular, com direcional na tela em dispositivos de toque.
@@ -150,6 +151,7 @@ Os valores principais ficam no topo do script em `index.html`:
 - `MODS` e `SPECIALS`: lista de modificações e as comidas especiais, com cor, prazo e chance de cada uma.
 - `SLOW_MS`, `SLOW_FACTOR`, `DOUBLE_MS` e `GOLD_MULT`: duração e força dos efeitos.
 - `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
+- `THEMES`: os temas de cores, com fundo, grade, cobrinha, olhos, comida e brilho do tabuleiro.
 - `SONGS`: as músicas, com acordes das partes A e B, melodias, padrões de bateria e baixo, timbres e as mudanças de tom. `MOTIFS` guarda os pedaços de melodia usados para montá-las.
 - `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
 - `DEFAULTS`: configurações iniciais, incluindo o BPM e o número de comidas de cada camada.
