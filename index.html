@@ -550,7 +550,7 @@ const THEMES = [
   { id:'matrix', name:'Terminal',   bg:['#03110a','#06190f'], grid:'60,255,140',  gridA:1,   body:['#5dffa0','#14995a'], head:'#a8ffcb', eye:'#03110a', food:'255,228,92',  foodHi:'#fff6c8', glow:'60,255,140',  halo:1 },
   { id:'ice',    name:'Gelo',       bg:['#0a1626','#0f2340'], grid:'140,190,255', gridA:1,   body:['#ffffff','#6fb7ff'], head:'#ffffff', eye:'#0a1626', food:'255,92,138',  foodHi:'#ffd6e2', glow:'140,200,255', halo:0.8 },
   { id:'lava',   name:'Lava',       bg:['#170605','#260b07'], grid:'255,110,60',  gridA:1,   body:['#ffe45c','#ff4d2e'], head:'#fff1a8', eye:'#170605', food:'170,120,255', foodHi:'#e6d9ff', glow:'255,110,60',  halo:1 },
-  { id:'retro',  name:'Retrô',      bg:['#9bbc0f','#8bac0f'], grid:'15,56,15',    gridA:1.7, body:['#0f380f','#306230'], head:'#0f380f', eye:'#9bbc0f', food:'15,56,15',    foodHi:'#8bac0f', glow:'155,188,15',  halo:0.5 },
+  { id:'retro',  name:'Retrô',      bg:['#9bbc0f','#8bac0f'], grid:'15,56,15',    gridA:1.7, body:['#0f380f','#306230'], head:'#0f380f', eye:'#9bbc0f', sclera:'#c4e05a', pupil:'#0f380f', tongue:'#8bac0f', food:'15,56,15',    foodHi:'#8bac0f', glow:'155,188,15',  halo:0.5 },
 ];
 const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
 const SPEEDS = {
@@ -1841,17 +1841,7 @@ function draw(now, dt){
     }
     c.globalAlpha = fade; c.lineWidth = body; c.stroke();
     c.lineWidth = cs * 0.18; c.strokeStyle = 'rgba(255,255,255,.22)'; c.stroke();
-    // cabeça e olhos
-    const dx = G.dir.x, dy = G.dir.y;
-    c.fillStyle = dead ? '#ff4d6d' : T.head;
-    c.beginPath(); c.arc(hx, hy, cs * 0.4, 0, Math.PI * 2); c.fill();
-    c.fillStyle = T.eye;
-    const ex = -dy, ey = dx;
-    [-1, 1].forEach(sg => {
-      c.beginPath();
-      c.arc(hx + dx * cs * 0.14 + ex * sg * cs * 0.17, hy + dy * cs * 0.14 + ey * sg * cs * 0.17, cs * 0.075, 0, Math.PI * 2);
-      c.fill();
-    });
+    drawHead(c, hx, hy, cs, T, dead, now);
     c.restore();
     });
   }
@@ -1884,6 +1874,58 @@ function draw(now, dt){
     c.restore();
   }
   if (G.flash > 0.01) { c.fillStyle = `rgba(255,77,109,${G.flash * 0.25})`; c.fillRect(0, 0, W, W); }
+}
+
+// Rosto da cobrinha, desenhado de lado a lado da direção em que ela anda (x = para a frente).
+// Olhos com brilho e piscadas, bochechas, narinas e a língua que sai de vez em quando.
+function drawHead(c, hx, hy, cs, T, dead, now){
+  const pupil = T.pupil || T.eye, sclera = T.sclera || '#ffffff', ink = T.pupil || T.eye;
+  c.save();
+  c.translate(hx, hy); c.rotate(Math.atan2(G.dir.y, G.dir.x)); c.scale(cs, cs);
+  c.globalAlpha = 1;
+  // língua: sai por um instante a cada 1,8 s, com a ponta bifurcada
+  const lick = (now % 1800) / 1800;
+  if (!dead && G.state === 'playing' && lick < 0.14) {
+    const out = Math.sin(lick / 0.14 * Math.PI), tip = 0.42 + 0.3 * out;
+    c.strokeStyle = T.tongue || '#ff4d7d'; c.lineWidth = 0.06; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(0.3, 0); c.lineTo(tip, 0);
+    c.moveTo(tip, 0); c.lineTo(tip + 0.1 * out, -0.07 * out);
+    c.moveTo(tip, 0); c.lineTo(tip + 0.1 * out, 0.07 * out); c.stroke();
+  }
+  // cabeça um pouco alongada para a frente
+  c.fillStyle = dead ? '#ff4d6d' : T.head;
+  c.beginPath(); c.ellipse(0.04, 0, 0.47, 0.42, 0, 0, Math.PI * 2); c.fill();
+  // brilho no alto da cabeça
+  c.fillStyle = 'rgba(255,255,255,.22)';
+  c.beginPath(); c.ellipse(-0.06, -0.02, 0.22, 0.1, 0, 0, Math.PI * 2); c.fill();
+  // bochechas
+  c.fillStyle = dead ? 'rgba(122,26,58,.35)' : 'rgba(255,90,150,.32)';
+  [-1, 1].forEach(sg => { c.beginPath(); c.ellipse(-0.1, sg * 0.29, 0.08, 0.05, 0, 0, Math.PI * 2); c.fill(); });
+  // narinas
+  c.fillStyle = ink; c.globalAlpha = 0.45;
+  [-1, 1].forEach(sg => { c.beginPath(); c.arc(0.4, sg * 0.08, 0.025, 0, Math.PI * 2); c.fill(); });
+  c.globalAlpha = 1;
+  // olhos
+  const blink = !dead && (now % 3600) < 110;
+  c.lineCap = 'round';
+  [-1, 1].forEach(sg => {
+    const x = 0.12, y = sg * 0.19;
+    if (dead) {               // olhos em X
+      c.strokeStyle = ink; c.lineWidth = 0.06;
+      c.beginPath(); c.moveTo(x - 0.08, y - 0.08); c.lineTo(x + 0.08, y + 0.08); c.moveTo(x + 0.08, y - 0.08); c.lineTo(x - 0.08, y + 0.08); c.stroke();
+      return;
+    }
+    if (blink) {              // piscada: só uma linha
+      c.strokeStyle = ink; c.lineWidth = 0.05;
+      c.beginPath(); c.moveTo(x - 0.1, y); c.lineTo(x + 0.1, y); c.stroke();
+      return;
+    }
+    c.fillStyle = sclera; c.beginPath(); c.arc(x, y, 0.13, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = ink; c.globalAlpha = 0.35; c.lineWidth = 0.025; c.stroke(); c.globalAlpha = 1;
+    c.fillStyle = pupil; c.beginPath(); c.arc(x + 0.045, y, 0.075, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x + 0.02, y - 0.03, 0.026, 0, Math.PI * 2); c.fill();
+  });
+  c.restore();
 }
 
 /* ---------- visualizador (dados reais do AnalyserNode) ---------- */
