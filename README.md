@@ -74,7 +74,7 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
   | 35 | Drive (rolos de caixa e hats dobrados) |
 
   Esses números podem ser mudados no menu, em "Progressão musical". Depois da última camada, o arpejo e o baixo continuam variando a cada 10 comidas, a música muda de tom e, de tempos em tempos, a bateria para por 4 compassos e volta com tudo. Qualquer camada ativa pode ser silenciada ou trazida de volta durante a partida, tocando no nome dela.
-- **Uma música por partida.** Cada partida sorteia uma das cinco músicas, sem repetir a anterior. O nome aparece ao começar e no painel da música.
+- **Escolha da música.** No menu, ao lado de "Música", escolha uma das cinco músicas ou deixe em **Aleatória**, o padrão, que sorteia uma por partida sem repetir a anterior. A escolha fica salva. O nome da música aparece ao começar e no painel da música.
 
   | Música | Estilo | Acordes |
   |---|---|---|

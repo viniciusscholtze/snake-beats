@@ -121,6 +121,9 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .themes button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 1px #fff,0 0 10px rgba(255,255,255,.35)}
 .themes button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .themes span{font-size:12px;color:var(--dim);margin-left:2px}
+.music-row{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;min-width:0}
+.song-select{font:500 13px var(--f-ui);color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:140px;flex:1;max-width:220px;cursor:pointer}
+.song-select:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .link-btn{font:inherit;color:var(--cyan);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 #over .btn-row:has(#btnSave:not([hidden])){grid-template-columns:1.2fr 1fr 1.3fr;gap:8px}
 #over .btn-row .btn{padding-inline:8px}
@@ -350,7 +353,10 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
             </div>
             <div class="settings">
               <label for="musicToggleMenu">Música</label>
-              <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
+              <div class="music-row">
+                <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
+                <select id="songSelect" class="song-select" aria-label="Qual música tocar"></select>
+              </div>
 
               <label for="vibToggle" class="vib" hidden>Vibração</label>
               <button class="toggle vib" id="vibToggle" aria-pressed="true" hidden>LIGADA</button>
@@ -620,7 +626,7 @@ const LAYERS = [
   { id:'drive', name:'Drive',      tier:4,  vol:0.30, verb:0.2 },
 ];
 const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
-const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{}, theme:'neon', vibrate:true };
+const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{}, theme:'neon', vibrate:true, song:'random' };
 
 /* ================= MÚSICAS =================
    Cada partida sorteia uma música. Toda música tem duas partes (A e B) de 4 compassos, um acorde por
@@ -703,6 +709,8 @@ SONGS.forEach(sg => {
 });
 // sorteia a música da próxima partida, sem repetir a última
 function pickSong(){
+  const chosen = SONGS.find(sg => sg.id === settings.song);
+  if (chosen) return chosen;                       // música escolhida no menu
   let last = null;
   try { last = localStorage.getItem('snakebeats.lastSong'); } catch(e) {}
   const pool = SONGS.filter(sg => sg.id !== last);
@@ -722,6 +730,7 @@ function loadSettings(){
   if (!SPEEDS[out.speed]) out.speed = 'normal';
   out.theme = themeById(out.theme).id;
   out.vibrate = out.vibrate !== false;
+  if (out.song !== 'random' && !SONGS.some(sg => sg.id === out.song)) out.song = 'random';
   const on = out.mods || {}; out.mods = {};
   MODS.forEach(m => { out.mods[m.id] = on[m.id] === true; });
   return out;
@@ -2076,7 +2085,8 @@ function updateHud(force){
   $('menuBest').textContent = modOn('relax') ? '—' : best(); $('menuBestDiff').textContent = modOn('relax') ? 'Relaxar' : recordName();
   // música
   $('sBpm').textContent = M.running || G.state === 'over' ? M.bpm : settings.bpm;
-  $('sSong').textContent = M.running || G.state === 'over' || G.state === 'paused' ? M.song.name + ' · ' + M.song.style : 'uma por partida';
+  const fixed = SONGS.find(sg => sg.id === settings.song);
+  $('sSong').textContent = M.running || G.state === 'over' || G.state === 'paused' ? M.song.name + ' · ' + M.song.style : fixed ? fixed.name + ' · ' + fixed.style : 'uma por partida';
   $('sRamp').textContent = settings.tempoRamp ? 'BPM sobe a cada 10 comidas' : 'BPM fixo';
   // cobrinha (no menu mostra a prévia das configurações atuais)
   const inMenu = G.state === 'menu';
@@ -2301,6 +2311,7 @@ function syncControls(){
     el.setAttribute('aria-pressed', settings.musicOn ? 'true' : 'false');
     el.textContent = settings.musicOn ? 'LIGADA' : 'DESLIGADA';
   });
+  $('songSelect').value = settings.song;
   $('vibToggle').setAttribute('aria-pressed', settings.vibrate ? 'true' : 'false');
   $('vibToggle').textContent = settings.vibrate ? 'LIGADA' : 'DESLIGADA';
   document.querySelectorAll('input[name=diff]').forEach(r => r.checked = r.value === settings.difficulty);
@@ -2318,6 +2329,11 @@ document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input',
   saveSettings(); syncControls(); updateHud(true);
 }));
 document.querySelectorAll('[data-toggle=musicOn]').forEach(el => el.addEventListener('click', () => setMusicOn(!settings.musicOn)));
+// escolha da música: "Aleatória" sorteia uma por partida
+[['random', 'Aleatória'], ...SONGS.map(sg => [sg.id, `${sg.name} (${sg.style})`])].forEach(([v, t]) => {
+  const o = document.createElement('option'); o.value = v; o.textContent = t; $('songSelect').appendChild(o);
+});
+$('songSelect').addEventListener('change', e => { settings.song = e.target.value; saveSettings(); updateHud(true); });
 if (CAN_VIBRATE) document.querySelectorAll('.vib').forEach(el => { el.hidden = false; });
 $('vibToggle').addEventListener('click', () => {
   settings.vibrate = !settings.vibrate; saveSettings(); syncControls();
