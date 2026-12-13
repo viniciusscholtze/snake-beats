@@ -436,7 +436,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
       </div>
 
       <div class="mod">
-        <h2>Música <span>independente da cobrinha</span></h2>
+        <h2>Música <span id="sSong">uma por partida</span></h2>
         <div class="tempo">
           <div class="bpm"><span id="sBpm">122</span><small>BPM</small></div>
           <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
@@ -574,21 +574,94 @@ const LAYERS = [
 const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
 const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{} };
 
-// Lá menor: Am – F – C – G, um acorde por compasso
-const PROG = [
-  { root:33, tones:[57,60,64] },
-  { root:29, tones:[53,57,60] },
-  { root:36, tones:[55,60,64] },
-  { root:31, tones:[55,59,62] },
+/* ================= MÚSICAS =================
+   Cada partida sorteia uma música. Toda música tem duas partes (A e B) de 4 compassos, um acorde por
+   compasso, e alterna entre elas a cada 8 compassos. Com todas as camadas no ar, entram também
+   pausas de bateria ("break") e mudanças de tom, para a faixa não ficar repetitiva.
+   acorde: [nota grave, [notas do acorde]] em MIDI. */
+// Pedaços de melodia de 1 compasso: [passo, duração em passos, grau]. O grau é a posição na escada
+// de notas do acorde do compasso (0 = nota mais grave do acorde, 3 = a mesma uma oitava acima...).
+const MOTIFS = {
+  hook:    [[0,2,2],[2,2,1],[4,4,0],[10,2,1],[12,4,2]],
+  answer:  [[0,2,3],[2,2,2],[4,4,1],[10,2,2],[12,4,0]],
+  run:     [[0,1,0],[2,1,1],[4,1,2],[6,2,3],[8,2,2],[10,2,1],[12,4,0]],
+  long:    [[0,6,2],[6,2,1],[8,8,0]],
+  synco:   [[0,3,3],[3,3,2],[6,2,1],[10,3,2],[13,3,1]],
+  call:    [[0,2,4],[3,1,3],[4,4,2],[12,2,1],[14,2,2]],
+  sparse:  [[0,8,1],[12,4,2]],
+  high:    [[0,2,5],[2,2,4],[4,2,3],[6,2,4],[8,8,3]],
+  end:     [[0,4,2],[4,4,1],[8,8,0]],
+};
+// baixo: (passo, parte cheia?, evolução) => [oitava acima da nota grave, duração em passos, força] ou null
+const BASS = {
+  off:    (s, full, evo) => !full ? (s % 4 === 2 ? [12, 1.6, 0.9] : null) : s % 4 === 0 ? null : [evo % 2 === 1 && s % 8 === 7 ? 24 : 12, 0.85, s % 4 === 2 ? 1 : 0.6],
+  roll:   (s, full) => !full ? (s % 4 === 2 ? [12, 1.6, 0.9] : null) : s % 4 === 0 ? null : [12, 0.7, s % 2 ? 0.55 : 0.9],
+  bounce: (s, full) => s % 4 === 2 ? [12, 1.4, 1] : full && s % 8 === 3 ? [24, 0.8, 0.6] : full && s === 15 ? [19, 0.8, 0.55] : null,
+  lofi:   (s, full) => s === 0 ? [12, 6, 0.85] : s === 10 ? [12, 4, 0.75] : full && s === 7 ? [24, 1.5, 0.5] : full && s === 14 ? [19, 1.5, 0.5] : null,
+  half:   (s, full) => s === 0 ? [12, 8, 0.9] : s === 10 ? [12, 3, 0.8] : full && (s === 6 || s === 14) ? [24, 0.9, 0.55] : null,
+};
+const FOUR = [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0];
+const SONGS = [
+  { id:'neon', name:'Neon', style:'synthwave',
+    A:[[33,[57,60,64]],[29,[53,57,60]],[36,[55,60,64]],[31,[55,59,62]]],      // Am F C G
+    B:[[29,[57,60,65]],[31,[55,59,62]],[28,[55,59,64]],[33,[57,60,64]]],      // F G Em Am
+    melA:[[0,76,3],[3,74,1],[4,72,2],[6,69,2],[8,76,4],[12,79,2],[14,76,2],
+      [16,77,4],[20,76,2],[22,72,2],[24,69,6],[30,72,2],
+      [32,79,3],[35,76,3],[38,72,2],[40,76,2],[42,79,2],[44,84,4],
+      [48,83,4],[52,81,2],[54,79,2],[56,74,4],[60,71,2],[62,74,2]],
+    melB:['call','answer','call','end'],
+    kick:FOUR, clap:[4,12], bass:'off', lead:['sawtooth','square'], pad:'sawtooth', pluck:['square',0.14], swing:0, keys:[0,2,-3,3] },
+  { id:'sunset', name:'Pôr do sol', style:'lo-fi',
+    A:[[31,[59,62,66]],[30,[57,61,64]],[28,[55,59,62]],[33,[55,61,64]]],      // Gmaj7 F#m7 Em7 A7
+    B:[[35,[57,62,66]],[31,[59,62,67]],[26,[57,62,66]],[33,[57,61,64]]],      // Bm7 G D A
+    melA:['long','synco','long','end'], melB:['sparse','hook','sparse','end'],
+    kick:[1,0,0,0, 0,0,0,0.5, 0,0,1,0, 0,0,0,0], clap:[4,12], bass:'lofi', lead:['triangle','sine'], pad:'triangle', pluck:['triangle',0.26], swing:0.14, keys:[0,-2,3,1] },
+  { id:'turbo', name:'Turbo', style:'house',
+    A:[[28,[55,59,64]],[24,[55,60,64]],[26,[57,62,66]],[35,[59,63,66]]],      // Em C D B
+    B:[[33,[57,60,64]],[24,[55,60,64]],[31,[55,59,62]],[26,[57,62,66]]],      // Am C G D
+    melA:['run','hook','run','end'], melB:['high','synco','high','end'],
+    kick:FOUR, clap:[4,12], bass:'roll', lead:['square','sawtooth'], pad:'sawtooth', pluck:['sawtooth',0.12], swing:0, keys:[0,2,-2,3] },
+  { id:'crystal', name:'Cristal', style:'pop',
+    A:[[36,[55,60,64]],[31,[55,59,62]],[33,[57,60,64]],[29,[57,60,65]]],      // C G Am F
+    B:[[29,[57,60,65]],[31,[55,59,62]],[28,[55,59,64]],[33,[57,60,64]]],      // F G Em Am
+    melA:['hook','answer','hook','end'], melB:['synco','call','synco','end'],
+    kick:FOUR, clap:[4,12], bass:'bounce', lead:['triangle','square'], pad:'triangle', pluck:['square',0.2], swing:0, keys:[0,2,-3,1] },
+  { id:'midnight', name:'Meia-noite', style:'dark',
+    A:[[36,[55,60,63]],[32,[56,60,63]],[27,[55,58,63]],[34,[58,62,65]]],      // Cm Ab Eb Bb
+    B:[[29,[56,60,65]],[32,[56,60,63]],[34,[58,62,65]],[31,[55,59,62]]],      // Fm Ab Bb G
+    melA:['long','call','long','end'], melB:['hook','sparse','high','end'],
+    kick:[1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0], clap:[8], bass:'half', lead:['sawtooth','sawtooth'], pad:'sawtooth', pluck:['sawtooth',0.16], swing:0, keys:[0,2,-2,3] },
 ];
-// Melodia de 4 compassos (64 semicolcheias): [passo, nota MIDI, duração em passos]
-const MELODY = [
-  [0,76,3],[3,74,1],[4,72,2],[6,69,2],[8,76,4],[12,79,2],[14,76,2],
-  [16,77,4],[20,76,2],[22,72,2],[24,69,6],[30,72,2],
-  [32,79,3],[35,76,3],[38,72,2],[40,76,2],[42,79,2],[44,84,4],
-  [48,83,4],[52,81,2],[54,79,2],[56,74,4],[60,71,2],[62,74,2],
-];
-const MELODY_AT = new Map(MELODY.map(n => [n[0], n]));
+// escada de notas do acorde, começando entre o Mi e o Ré# da 5ª oitava
+function chordLadder(tones){
+  let b = tones.slice().sort((x, y) => x - y);
+  while (b[0] < 64) b = b.map(m => m + 12);
+  while (b[0] >= 76) b = b.map(m => m - 12);
+  return [...b, ...b.map(m => m + 12)];
+}
+// melodia de 64 passos: lista pronta ou montada com os motivos sobre os acordes da parte
+function buildMelody(spec, prog){
+  if (typeof spec[0] !== 'string') return spec;
+  const out = [];
+  spec.forEach((name, bar) => {
+    const lad = chordLadder(prog[bar][1]);
+    MOTIFS[name].forEach(([st, dur, deg]) => out.push([bar * 16 + st, lad[Math.min(deg, lad.length - 1)], dur]));
+  });
+  return out;
+}
+SONGS.forEach(sg => {
+  sg.mel = { A:buildMelody(sg.melA, sg.A), B:buildMelody(sg.melB, sg.B) };
+  sg.melAt = { A:new Map(sg.mel.A.map(n => [n[0], n])), B:new Map(sg.mel.B.map(n => [n[0], n])) };
+});
+// sorteia a música da próxima partida, sem repetir a última
+function pickSong(){
+  let last = null;
+  try { last = localStorage.getItem('snakebeats.lastSong'); } catch(e) {}
+  const pool = SONGS.filter(sg => sg.id !== last);
+  const sg = pool[Math.floor(Math.random() * pool.length)];
+  try { localStorage.setItem('snakebeats.lastSong', sg.id); } catch(e) {}
+  return sg;
+}
 const ARP_PATTERNS = [[0,1,2,3],[0,1,2,3,4,3,2,1],[0,2,1,3,2,4,3,1],[4,3,2,1,2,3]];
 
 /* ================= SETTINGS ================= */
@@ -740,7 +813,7 @@ const I = {
     og.gain.setValueAtTime(vel * 0.6, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
     o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.1);
   },
-  pad(t, notes, len, out){
+  pad(t, notes, len, out, wave = 'sawtooth'){
     const c = A.ctx, f = c.createBiquadFilter(), g = c.createGain();
     f.type = 'lowpass'; f.Q.value = 1.5;
     f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(2000, t + len * 0.5); f.frequency.linearRampToValueAtTime(900, t + len);
@@ -748,7 +821,7 @@ const I = {
     g.gain.setValueAtTime(0.16, t + len - 0.2); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.05);
     f.connect(g); g.connect(out);
     notes.forEach(m => [-9, 9].forEach(det => {
-      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
+      const o = c.createOscillator(); o.type = wave; o.frequency.value = mtof(m); o.detune.value = det;
       o.connect(f); o.start(t); o.stop(t + len + 0.1);
     }));
   },
@@ -771,7 +844,7 @@ const I = {
       o.connect(g); g.connect(out); o.start(t); o.stop(end + 0.03);
     });
   },
-  lead(t, m, len, out, vel = 1){
+  lead(t, m, len, out, vel = 1, waves = ['sawtooth', 'square']){
     const c = A.ctx, f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
     f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(1600, t + Math.max(0.05, len));
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * vel, t + 0.012);
@@ -779,7 +852,7 @@ const I = {
     g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
     lfo.frequency.value = 5.5; lg.gain.value = 7; lfo.connect(lg);
     f.connect(g); g.connect(out);
-    [['sawtooth', 0], ['square', 7]].forEach(([ty, det]) => {
+    [[waves[0], 0], [waves[1], 7]].forEach(([ty, det]) => {
       const o = c.createOscillator(); o.type = ty; o.frequency.value = mtof(m); o.detune.value = det; lg.connect(o.detune);
       o.connect(f); o.start(t); o.stop(t + len + 0.15);
     });
@@ -825,6 +898,7 @@ const M = {
   active:new Set(), pending:new Set(), muted:new Set(),
   slots:new Array(16).fill(null), slotOrder:[], recent:[], events:[],
   evo:0, lastEatT:-1,
+  song:SONGS[0], bars:new Map(), shift:0, full:false,
   // fila FIFO de coletas aguardando um passo livre do grid; cada item toca exatamente uma vez
   eatQueue:[], eatSeq:0, eatsPlayed:0,
 
@@ -858,8 +932,9 @@ const M = {
     return r;
   },
 
-  start(bpm){
+  start(bpm, song){
     if (!A.ctx) return;
+    this.song = song || SONGS[0]; this.bars = new Map(); this.shift = 0; this.full = false;
     this.stop(0.03);
     const c = A.ctx, now = c.currentTime;
     A.musicFilter.frequency.cancelScheduledValues(now);
@@ -952,14 +1027,38 @@ const M = {
     return beats - Math.floor(beats);
   },
 
-  chordAt(step){ return PROG[Math.floor(step / 16) % 4]; },
+  // arranjo do compasso: parte (A/B), break, tom e acorde. Decidido quando o compasso começa a tocar.
+  barAt(bar){
+    let b = this.bars.get(bar);
+    if (b) return b;
+    const sg = this.song, inP = bar % 8, phrase = Math.floor(bar / 8);
+    if (inP === 0) {
+      this.full = this.evo >= 1;                       // breaks só depois que todas as camadas entraram
+      this.shift = sg.keys[this.evo % sg.keys.length]; // a cada 10 comidas depois disso, o tom muda
+    }
+    const sec = phrase % 2 ? 'B' : 'A';
+    const brk = this.full && phrase % 4 === 3 && inP < 4;
+    const [root, tones] = sg[sec][bar % 4], k = this.shift;
+    b = { sec, brk, shift:k, newKey:inP === 0 && phrase > 0 && k !== (this.bars.get(bar - 1) || {}).shift,
+      chord:{ root:root + k, tones:tones.map(m => m + k) } };
+    this.bars.set(bar, b);
+    if (this.bars.size > 8) this.bars.delete(this.bars.keys().next().value);
+    return b;
+  },
+  chordAt(step){ return this.barAt(Math.floor(step / 16)).chord; },
+  // nota da melodia soando neste passo (já no tom atual), ou null
+  leadAt(step){
+    const b = this.barAt(Math.floor(step / 16)), s = step % 64;
+    const n = this.song.mel[b.sec].find(n => s >= n[0] && s < n[0] + n[2]);
+    return n ? n[1] + b.shift : null;
+  },
 
   // nota da coleta: sempre do acorde que está tocando e nunca a um semitom da melodia
   eatNote(step, deg){
-    const t = this.chordAt(step).tones, s = step % 64;
+    const t = this.chordAt(step).tones;
     let notes = [t[0], t[1], t[2], t[0] + 12, t[1] + 12];
-    const lead = this.on('lead') && MELODY.find(n => s >= n[0] && s < n[0] + n[2]);
-    if (lead) notes = notes.filter(m => { const d = Math.abs(m - lead[1]) % 12; return d !== 1 && d !== 11; });
+    const lead = this.on('lead') ? this.leadAt(step) : null;
+    if (lead !== null) notes = notes.filter(m => { const d = Math.abs(m - lead) % 12; return d !== 1 && d !== 11; });
     return notes[Math.min(deg, notes.length - 1)] + 12;
   },
   // a nota termina junto com o compasso, para não invadir o acorde seguinte
@@ -967,7 +1066,9 @@ const M = {
 
   playStep(step, t){
     const r = this.run, s = step % 16, bar = Math.floor(step / 16), bar4 = bar % 4, sd = this.stepDur();
-    const ch = PROG[bar4], L = r.layers;
+    const sg = this.song, info = this.barAt(bar), ch = info.chord, L = r.layers, brk = info.brk;
+    const prev = bar > 0 ? this.bars.get(bar - 1) : null;
+    const tw = s % 2 ? t + sg.swing * sd : t; // balanço (swing) nas semicolcheias de contratempo
 
     // novas camadas entram só no início do compasso
     if (s === 0 && this.pending.size) {
@@ -984,21 +1085,21 @@ const M = {
     const drive = this.on('drive');
 
     // KICK — four on the floor
-    if (this.on('kick')) {
-      if (s % 4 === 0) {
-        I.kick(t, L.kick, 1);
-        this.events.push({ t, type:'kick', beat:s / 4 });
-      } else if (variations && bar4 === 3 && s === 14) I.kick(t, L.kick, 0.55);
+    if (s % 4 === 0) this.events.push({ t, type:'kick', beat:s / 4 }); // a batida visual segue mesmo no break
+    if (this.on('kick') && !brk) {
+      if (sg.kick[s]) I.kick(t, L.kick, sg.kick[s]);
+      else if (variations && bar4 === 3 && s === 14) I.kick(t, L.kick, 0.55);
     }
+    // volta do break, virada de parte ou mudança de tom: prato na cabeça do compasso
+    if (s === 0 && (prev && prev.brk && !brk || info.newKey) && this.on('kick')) I.crash(t, L.kick, 0.3);
     // sidechain (pump) no kick
-    if (s % 4 === 0) {
+    if (s % 4 === 0 && !brk) {
       const p = r.pump.gain; p.cancelScheduledValues(t); p.setValueAtTime(0.3, t); p.linearRampToValueAtTime(1, t + sd * 2.6);
     }
     // BAIXO
-    if (this.on('bass')) {
-      const oct = (this.evo % 2 === 1 && s % 8 === 7) ? 24 : 12;
-      if (!variations) { if (s % 4 === 2) I.bass(t, ch.root + 12, sd * 1.6, 0.9, L.bass); }
-      else if (s % 4 !== 0) I.bass(t, ch.root + (s % 4 === 3 ? oct : 12), sd * 0.85, s % 4 === 2 ? 1 : 0.6, L.bass);
+    if (this.on('bass') && !brk) {
+      const b = BASS[sg.bass](s, variations, this.evo);
+      if (b) I.bass(tw, ch.root + b[0], sd * b[1], b[2], L.bass);
     }
     // SUAS NOTAS — sequência gravada pelas comidas
     const slot = this.slots[s];
@@ -1006,41 +1107,42 @@ const M = {
       I.mallet(t, this.eatNote(step, slot.deg), 0.5, L.notes, this.eatDur(step));
     }
     // HI-HATS
-    if (this.on('hats')) {
+    if (this.on('hats') && !brk) {
       if (s % 4 === 2) I.hat(t, L.hats, 0.9, variations);
-      else if (drive || s % 4 === 3 || s % 4 === 1 && bar % 2 === 1) I.hat(t, L.hats, s % 2 ? 0.3 : 0.5, false);
+      else if (drive || s % 4 === 3 || s % 4 === 1 && bar % 2 === 1) I.hat(tw, L.hats, s % 2 ? 0.3 : 0.5, false);
     }
     // PERCUSSÃO
-    if (this.on('perc')) {
-      if (s % 2 === 1) I.shaker(t, L.perc, s % 4 === 3 ? 0.35 : 0.18);
+    if (this.on('perc') && !brk) {
+      if (s % 2 === 1) I.shaker(tw, L.perc, s % 4 === 3 ? 0.35 : 0.18);
       if (s === 3 || s === 11) I.rim(t, L.perc, 0.5);
       if (bar % 2 === 1 && (s === 7 || s === 10)) I.conga(t, L.perc, 0.55, s === 10);
     }
     // PAD
-    if (this.on('pad') && s === 0) I.pad(t, ch.tones, sd * 16, L.pad);
+    if (this.on('pad') && s === 0) I.pad(t, ch.tones, sd * 16, L.pad, sg.pad);
     // CLAP (2 e 4)
-    if (this.on('clap') && (s === 4 || s === 12)) { I.clap(t, L.clap, 1); this.events.push({ t, type:'clap' }); }
+    if (this.on('clap') && !brk && sg.clap.includes(s)) { I.clap(t, L.clap, 1); this.events.push({ t, type:'clap' }); }
     // ARPEJO
     if (this.on('arp')) {
       const pat = ARP_PATTERNS[this.evo % ARP_PATTERNS.length];
       const tones = [ch.tones[0], ch.tones[1], ch.tones[2], ch.tones[0] + 12, ch.tones[1] + 12];
-      I.pluck(t, tones[pat[s % pat.length]] + 12, s % 4 === 0 ? 0.55 : 0.38, L.arp, 'square', 0.14);
+      I.pluck(tw, tones[pat[s % pat.length]] + 12, s % 4 === 0 ? 0.55 : 0.38, L.arp, sg.pluck[0], sg.pluck[1]);
     }
     // MELODIA
     if (this.on('lead')) {
-      const n = MELODY_AT.get(step % 64);
+      const n = sg.melAt[info.sec].get(step % 64);
       if (n) {
-        I.lead(t, n[1], n[2] * sd, L.lead, 1);
-        if (drive) I.lead(t, n[1] - 12, n[2] * sd, L.lead, 0.55);
+        const m = n[1] + info.shift;
+        I.lead(t, m, n[2] * sd, L.lead, 1, sg.lead);
+        if (drive) I.lead(t, m - 12, n[2] * sd, L.lead, 0.55, sg.lead);
       }
     }
     // FX: riser antes de cada frase de 8 compassos, impacto na virada
     if (this.on('fx')) {
-      if (bar % 8 === 7 && s === 0) I.riser(t, sd * 16, L.fx);
+      if ((bar % 8 === 7 || brk && bar % 8 === 3) && s === 0) I.riser(t, sd * 16, L.fx);
       if (bar % 8 === 0 && bar > 0 && s === 0) { I.impact(t, L.fx); I.crash(t, L.fx, 0.5); }
     }
     // DRIVE: rolo de caixa no fim de cada frase de 4 compassos
-    if (drive && bar4 === 3 && s >= 8) I.snare(t, L.drive, 0.25 + (s - 8) * 0.07);
+    if (drive && !brk && bar4 === 3 && s >= 8) I.snare(t, L.drive, 0.25 + (s - 8) * 0.07);
 
     this.events.push({ t, type:'step', step });
   },
@@ -1401,7 +1503,8 @@ async function startGame(){
     G.state = 'starting'; endCountdown();
     await A.unlock();
     resetGame();
-    M.start(settings.bpm);       // M.start sempre para o relógio anterior antes de criar o novo
+    M.start(settings.bpm, pickSong()); // M.start sempre para o relógio anterior antes de criar o novo
+    toast('♪ ' + M.song.name + ' · ' + M.song.style);
     M.setFoods(0);
     hideOverlays();
     beginCountdown();
@@ -1790,7 +1893,7 @@ function updateCombo(){
 }
 
 function updateHud(force){
-  const key = [G.state, G.score, G.foods, M.bpm, M.active.size, M.pending.size, M.muted.size, best(), G.combo,
+  const key = [G.state, M.song.id, G.score, G.foods, M.bpm, M.active.size, M.pending.size, M.muted.size, best(), G.combo,
     recordKey(), settings.speed, settings.tempoRamp, settings.bpm, G.moveMs].join('|');
   if (!force && key === hudKey) return;
   hudKey = key;
@@ -1798,6 +1901,7 @@ function updateHud(force){
   $('menuBest').textContent = modOn('relax') ? '—' : best(); $('menuBestDiff').textContent = modOn('relax') ? 'Relaxar' : recordName();
   // música
   $('sBpm').textContent = M.running || G.state === 'over' ? M.bpm : settings.bpm;
+  $('sSong').textContent = M.running || G.state === 'over' || G.state === 'paused' ? M.song.name + ' · ' + M.song.style : 'uma por partida';
   $('sRamp').textContent = settings.tempoRamp ? 'BPM sobe a cada 10 comidas' : 'BPM fixo';
   // cobrinha (no menu mostra a prévia das configurações atuais)
   const inMenu = G.state === 'menu';

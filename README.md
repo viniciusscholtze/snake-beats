@@ -61,8 +61,19 @@ O botão **Modificações**, no menu, abre opções que mudam as regras. Elas co
   | 20 | Melodia e efeitos (riser e impacto) |
   | 35 | Drive (rolos de caixa e hats dobrados) |
 
-  Esses números podem ser mudados no menu, em "Progressão musical". Depois da última camada, o arpejo e o baixo continuam variando a cada 10 comidas. Qualquer camada ativa pode ser silenciada ou trazida de volta durante a partida, tocando no nome dela.
-- **Suas notas.** Cada comida toca uma nota suave do acorde atual (Am–F–C–G), que nunca se choca com a melodia, e a grava no sequenciador. Ela se repete a cada compasso, e uma comida nova no mesmo tempo substitui a anterior (até 8 notas).
+  Esses números podem ser mudados no menu, em "Progressão musical". Depois da última camada, o arpejo e o baixo continuam variando a cada 10 comidas, a música muda de tom e, de tempos em tempos, a bateria para por 4 compassos e volta com tudo. Qualquer camada ativa pode ser silenciada ou trazida de volta durante a partida, tocando no nome dela.
+- **Uma música por partida.** Cada partida sorteia uma das cinco músicas, sem repetir a anterior. O nome aparece ao começar e no painel da música.
+
+  | Música | Estilo | Acordes |
+  |---|---|---|
+  | Neon | synthwave | Am–F–C–G / F–G–Em–Am |
+  | Pôr do sol | lo-fi, com balanço | Gmaj7–F#m7–Em7–A7 / Bm7–G–D–A |
+  | Turbo | house, baixo corrido | Em–C–D–B / Am–C–G–D |
+  | Cristal | pop | C–G–Am–F / F–G–Em–Am |
+  | Meia-noite | dark, meio tempo | Cm–Ab–Eb–Bb / Fm–Ab–Bb–G |
+
+  Cada uma tem duas partes, A e B, que se alternam a cada 8 compassos, com melodias, baixo, bateria e timbres próprios.
+- **Suas notas.** Cada comida toca uma nota suave do acorde atual, que nunca se choca com a melodia, e a grava no sequenciador. Ela se repete a cada compasso, e uma comida nova no mesmo tempo substitui a anterior (até 8 notas).
 - **Dificuldades com mapa próprio:**
 
   | Dificuldade | Mapa | Passo inicial | Passo mínimo |
@@ -126,6 +137,7 @@ Os valores principais ficam no topo do script em `index.html`:
 - `MODS` e `SPECIALS`: lista de modificações e as comidas especiais, com cor, prazo e chance de cada uma.
 - `SLOW_MS`, `SLOW_FACTOR`, `DOUBLE_MS` e `GOLD_MULT`: duração e força dos efeitos.
 - `LAYERS`: camadas musicais, volumes e envios para delay e reverb.
+- `SONGS`: as músicas, com acordes das partes A e B, melodias, padrões de bateria e baixo, timbres e as mudanças de tom. `MOTIFS` guarda os pedaços de melodia usados para montá-las.
 - `PROG`, `MELODY` e `ARP_PATTERNS`: acordes, melodia e padrões de arpejo.
 - `DEFAULTS`: configurações iniciais, incluindo o BPM e o número de comidas de cada camada.
 
