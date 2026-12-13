@@ -352,6 +352,9 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
               <label for="musicToggleMenu">Música</label>
               <button class="toggle" id="musicToggleMenu" data-toggle="musicOn" aria-pressed="true">LIGADA</button>
 
+              <label for="vibToggle" class="vib" hidden>Vibração</label>
+              <button class="toggle vib" id="vibToggle" aria-pressed="true" hidden>LIGADA</button>
+
               <span class="lbl">Tema</span>
               <div class="themes" id="themes" role="group" aria-label="Tema de cores da cobrinha e do tabuleiro"><span id="themeName">Neon</span></div>
 
@@ -617,7 +620,7 @@ const LAYERS = [
   { id:'drive', name:'Drive',      tier:4,  vol:0.30, verb:0.2 },
 ];
 const TIER_LABELS = ['Hi-hats + percussão', 'Synth pad', 'Clap, arpejo e variações', 'Melodia + FX', 'Drive (rolos e hats dobrados)'];
-const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{}, theme:'neon' };
+const DEFAULTS = { musicOn:true, musicVol:0.8, sfxVol:0.7, difficulty:'normal', speed:'normal', bpm:122, tempoRamp:true, tiers:[3,5,10,20,35], mods:{}, theme:'neon', vibrate:true };
 
 /* ================= MÚSICAS =================
    Cada partida sorteia uma música. Toda música tem duas partes (A e B) de 4 compassos, um acorde por
@@ -718,6 +721,7 @@ function loadSettings(){
   if (!DIFFS[out.difficulty]) out.difficulty = 'normal';
   if (!SPEEDS[out.speed]) out.speed = 'normal';
   out.theme = themeById(out.theme).id;
+  out.vibrate = out.vibrate !== false;
   const on = out.mods || {}; out.mods = {};
   MODS.forEach(m => { out.mods[m.id] = on[m.id] === true; });
   return out;
@@ -1517,6 +1521,7 @@ function eat(p){
   M.onEat(G.combo, kind);
   burst(p.x, p.y, 22, kind ? SPECIALS[kind].rgb : themeById(settings.theme).food.split(',').map(Number));
   if (hit) burst(p.x, p.y, 14, hit.rgb);
+  buzz(kind ? 'special' : hit ? 'beat' : 'eat');
   if (kind) G.bonus = null;
   else if (!spawnFood()) { G.won = true; die(); }
   else if (modOn('special') && --G.nextBonus <= 0 && !G.bonus) { spawnBonus(); G.nextBonus = 3 + Math.floor(Math.random() * 3); }
@@ -1526,9 +1531,24 @@ function eat(p){
 
 const pts = n => n + (n === 1 ? ' ponto' : ' pontos');
 
+// Vibração: só em aparelhos de toque que suportam (Android). O iPhone não deixa sites vibrarem.
+const CAN_VIBRATE = typeof navigator.vibrate === 'function' && matchMedia('(pointer: coarse)').matches;
+const VIBES = {
+  eat:     12,                     // toque curtinho a cada comida
+  beat:    [10, 35, 14],           // comida na batida (Bônus de ritmo)
+  special: [16, 40, 28],           // comida especial
+  over:    [70, 50, 140],          // bateu
+  timeUp:  [40, 70, 40, 70, 90],   // fim do tempo (Contra o tempo)
+};
+function buzz(kind){
+  if (!CAN_VIBRATE || !settings.vibrate) return;
+  try { navigator.vibrate(VIBES[kind]); } catch(e) {}
+}
+
 function die(){
   G.state = 'over';
   G.deadAt = performance.now();
+  if (!G.won) buzz(G.timeUp ? 'timeUp' : 'over');
   G.alpha = 1; G.flash = 1; G.bend = null;
   const h = G.snake[0];
   if (!G.timeUp) burst(h.x, h.y, 40, [255,77,109]);
@@ -2281,6 +2301,8 @@ function syncControls(){
     el.setAttribute('aria-pressed', settings.musicOn ? 'true' : 'false');
     el.textContent = settings.musicOn ? 'LIGADA' : 'DESLIGADA';
   });
+  $('vibToggle').setAttribute('aria-pressed', settings.vibrate ? 'true' : 'false');
+  $('vibToggle').textContent = settings.vibrate ? 'LIGADA' : 'DESLIGADA';
   document.querySelectorAll('input[name=diff]').forEach(r => r.checked = r.value === settings.difficulty);
   document.querySelectorAll('input[name=speed]').forEach(r => r.checked = r.value === settings.speed);
   $('tempoRamp').checked = settings.tempoRamp;
@@ -2296,6 +2318,11 @@ document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input',
   saveSettings(); syncControls(); updateHud(true);
 }));
 document.querySelectorAll('[data-toggle=musicOn]').forEach(el => el.addEventListener('click', () => setMusicOn(!settings.musicOn)));
+if (CAN_VIBRATE) document.querySelectorAll('.vib').forEach(el => { el.hidden = false; });
+$('vibToggle').addEventListener('click', () => {
+  settings.vibrate = !settings.vibrate; saveSettings(); syncControls();
+  if (settings.vibrate) buzz('eat'); // amostra ao ligar
+});
 document.querySelectorAll('input[name=diff]').forEach(r => r.addEventListener('change', () => { settings.difficulty = r.value; saveSettings();
   if (G.state === 'menu') resetGame(); // prévia do novo tamanho de mapa atrás do menu
   updateHud(true); }));
