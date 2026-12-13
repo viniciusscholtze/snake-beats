@@ -94,6 +94,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .btn:disabled{opacity:.45;cursor:default}
 .btn.small{font-size:12px;padding:8px 10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#over .btn-row:has(#btnSave:not([hidden])){grid-template-columns:1.2fr 1fr 1.3fr;gap:8px}
+#over .btn-row .btn{padding-inline:8px}
 
 .settings{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
 .settings label,.lbl{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
@@ -402,6 +404,7 @@ details.prog summary:focus-visible{outline:2px solid var(--cyan)}
             <div class="btn-row">
               <button class="btn primary" id="btnRestartO">De novo</button>
               <button class="btn" id="btnMenuO">Menu</button>
+              <button class="btn" id="btnSave" hidden>Salvar faixa</button>
             </div>
           </div>
         </section>
@@ -712,6 +715,8 @@ const A = {
     this.master = c.createGain(); this.master.gain.value = 0.9;
     this.analyser = c.createAnalyser(); this.analyser.fftSize = 1024; this.analyser.smoothingTimeConstant = 0.78;
     this.comp.connect(this.master); this.master.connect(this.analyser); this.analyser.connect(c.destination);
+    // cópia do som para gravar a faixa da partida
+    if (window.MediaRecorder && c.createMediaStreamDestination) { this.recDest = c.createMediaStreamDestination(); this.master.connect(this.recDest); }
     this.musicFilter = c.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 18000; this.musicFilter.Q.value = 0.7;
     this.musicVol = c.createGain(); this.sfxVol = c.createGain();
     this.musicFilter.connect(this.musicVol); this.musicVol.connect(this.comp); this.sfxVol.connect(this.comp);
@@ -1186,6 +1191,66 @@ const M = {
   },
 };
 
+/* ================= GRAVAÇÃO DA FAIXA ================= */
+// Grava o som da partida (música e coletas) do começo ao fim. Na tela de fim dá para salvar o arquivo.
+const REC_TYPES = [['audio/webm;codecs=opus', 'webm'], ['audio/mp4', 'm4a'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/webm', 'webm']];
+const REC = {
+  rec:null, chunks:[], blob:null, ext:'webm', run:0,
+  type(){ return window.MediaRecorder && MediaRecorder.isTypeSupported ? REC_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t)) : null; },
+  supported(){ return !!(A.recDest && this.type()); },
+  start(){
+    this.discard();
+    if (!this.supported()) return;
+    const [mime, ext] = this.type(), run = ++this.run;
+    try { this.rec = new MediaRecorder(A.recDest.stream, { mimeType:mime, audioBitsPerSecond:128000 }); } catch(e) { this.rec = null; return; }
+    this.ext = ext; this.chunks = [];
+    this.rec.ondataavailable = e => { if (run === this.run && e.data && e.data.size) this.chunks.push(e.data); };
+    this.rec.onstop = () => {
+      if (run !== this.run) return;
+      this.blob = this.chunks.length ? new Blob(this.chunks, { type:mime.split(';')[0] }) : null;
+      this.chunks = []; this.rec = null;
+      syncSave();
+    };
+    this.rec.start(1000);
+  },
+  pause(){ if (this.rec && this.rec.state === 'recording') this.rec.pause(); },
+  resume(){ if (this.rec && this.rec.state === 'paused') this.rec.resume(); },
+  // termina depois do fim da música (o "tape stop" dura 1,7 s)
+  finish(delay = 2000){
+    const rec = this.rec, run = this.run;
+    if (!rec) return;
+    setTimeout(() => { if (run === this.run && rec.state !== 'inactive') rec.stop(); }, delay);
+  },
+  discard(){
+    this.run++;
+    if (this.rec && this.rec.state !== 'inactive') { try { this.rec.stop(); } catch(e) {} }
+    this.rec = null; this.chunks = []; this.blob = null;
+  },
+};
+function trackName(){
+  const clean = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `snake-beats-${clean(M.song.name)}-${G.score}-pontos.${REC.ext}`;
+}
+async function saveTrack(){
+  if (!REC.blob) return;
+  const name = trackName(), file = window.File ? new File([REC.blob], name, { type:REC.blob.type }) : null;
+  // no celular abre o menu de compartilhar (WhatsApp, Arquivos...); no computador baixa o arquivo
+  if (LOW_POWER && file && navigator.canShare && navigator.canShare({ files:[file] })) {
+    try { await navigator.share({ files:[file], title:'Snake Beats', text:`Minha faixa no Snake Beats: ${M.song.name}, ${pts(G.score)}.` }); return; }
+    catch(e) { if (e && e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(REC.blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function syncSave(){
+  const b = $('btnSave'), ok = REC.supported();
+  b.hidden = !ok;
+  if (!ok) return;
+  b.disabled = !REC.blob;
+  b.textContent = REC.blob ? 'Salvar faixa' : REC.rec ? 'Gravando…' : 'Sem faixa';
+}
+
 /* ================= GAME ================= */
 const $ = id => document.getElementById(id);
 const canvas = $('board'), g2 = canvas.getContext('2d', { alpha:false });
@@ -1427,6 +1492,7 @@ function die(){
   if (!G.timeUp && !matchMedia('(prefers-reduced-motion: reduce)').matches) { wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); }
   G.maxLayers = M.active.size;
   M.end();
+  REC.finish(); syncSave();
   const prevBest = best(), isBest = !modOn('relax') && G.score > prevBest;
   if (isBest) { G.bests[recordKey()] = G.score; saveBests(G.bests); }
   $('overTitle').textContent = G.won ? 'TABULEIRO CHEIO' : G.timeUp ? 'TEMPO ESGOTADO' : 'FIM DA FAIXA';
@@ -1504,6 +1570,7 @@ async function startGame(){
     await A.unlock();
     resetGame();
     M.start(settings.bpm, pickSong()); // M.start sempre para o relógio anterior antes de criar o novo
+    REC.start();
     toast('♪ ' + M.song.name + ' · ' + M.song.style);
     M.setFoods(0);
     hideOverlays();
@@ -1520,12 +1587,14 @@ function pauseGame(){
   endCountdown();
   G.state = 'paused';            // o loop para de mover a cobrinha no mesmo quadro
   if (A.ctx) A.ctx.suspend();    // congela o relógio de áudio: nada é reagendado nem duplicado
+  REC.pause();
   showOverlay('pause'); updateHud(true);
 }
 async function resumeGame(){
   if (G.state !== 'paused') return;
   if (A.ctx) await A.ctx.resume();
   if (G.state !== 'paused') return; // o jogador foi ao menu ou reiniciou enquanto o áudio voltava
+  REC.resume();
   hideOverlays();
   beginCountdown();
 }
@@ -1533,6 +1602,7 @@ async function toMenu(){
   endCountdown();
   if (A.ctx && A.ctx.state === 'suspended') await A.ctx.resume();
   M.stop(0.08);
+  if (G.state !== 'over') REC.discard(); // partida abandonada não vira faixa
   G.state = 'menu';
   showOverlay('menu'); updateHud(true);
 }
@@ -2056,6 +2126,7 @@ wrap.addEventListener('pointercancel', () => { press = null; });
 document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setDir(b.dataset.dir); }));
 
 $('btnStart').addEventListener('click', startGame);
+$('btnSave').addEventListener('click', saveTrack);
 $('btnMods').addEventListener('click', () => showOverlay('mods'));
 $('btnModsBack').addEventListener('click', () => showOverlay('menu'));
 $('btnModsOff').addEventListener('click', () => { MODS.forEach(m => { settings.mods[m.id] = false; }); saveMods(); });
