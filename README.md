@@ -168,6 +168,7 @@ As constantes `EAT_GRID` e `EAT_CONTOUR`, junto do motor musical, definem em que
 | `manifest.webmanifest` | Nome, cores e ícones do aplicativo instalado |
 | `sw.js` | Guarda o jogo no aparelho para abrir sem internet |
 | `img/` | Capa usada na prévia dos links e no README, e os ícones do aplicativo |
+| `LICENSE` | Licença MIT do projeto |
 | `.gitattributes` | Mantém o fim de linha igual em todos os sistemas |
 
 O site é publicado pelo GitHub Pages a partir da branch `main`. Cada envio para ela atualiza o jogo em um ou dois minutos.
@@ -178,3 +179,7 @@ O site é publicado pelo GitHub Pages a partir da branch `main`. Cada envio para
 - Canvas 2D para o tabuleiro e o visualizador
 - Web Audio API para síntese, agendamento, sidechain, delay, reverb e análise de frequência
 - Fontes do Google Fonts (Tilt Neon, Chakra Petch e JetBrains Mono), com alternativas do sistema se não carregarem
+
+## Licença
+
+Código aberto sob a [licença MIT](LICENSE). Você pode usar, copiar, modificar e distribuir o jogo, inclusive em projetos comerciais, desde que mantenha o aviso de copyright e o texto da licença. O código é fornecido como está, sem garantia.
